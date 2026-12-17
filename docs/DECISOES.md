@@ -317,3 +317,11 @@ xtctool). Ele se declara gerado por IA. Não há documento oficial da Xteink.
   e a resolução do X4 Pro.
 - Serviço `gui` do Docker e CI no GitHub (o repositório ainda não foi criado, por decisão do
   usuário).
+
+## 2026-12-17 — Repositório
+
+- A pedido do usuário, o projeto foi versionado com git (branch `main`) e enviado para
+  https://github.com/viniciusderibeiro/eReader_Convert. Commit inicial `846b00a`: 135 arquivos;
+  `target/`, `node_modules/`, `vendor/`, `dist-packages/` e `src-tauri/gen/` ficam fora pelo `.gitignore`.
+- O workflow `.github/workflows/ci.yml` passa a rodar a cada push em `main` e em pull requests;
+  a primeira execução no GitHub ainda precisa ser conferida.
