@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "id": "xteink-x4-classic",
+      "name": "Xteink X4 Classic",
+      "width": 480,
+      "height": 800,
+      "ppi": 217,
+      "formats": ["xtc", "xtch", "pdf", "epub", "txt", "bmp"],
+      "defaultFormat": "xtch",
+      "confirmed": true
+    },
+    {
+      "id": "xteink-x4-pro",
+      "name": "Xteink X4 Pro",
+      "width": 480,
+      "height": 800,
+      "ppi": 217,
+      "formats": ["xtc", "xtch", "pdf", "epub", "txt", "bmp"],
+      "defaultFormat": "xtch",
+      "confirmed": false,
+      "notes": "Resolução a confirmar no aparelho."
+    }
+  ]
+}

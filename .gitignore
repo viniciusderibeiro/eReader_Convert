@@ -1,0 +1,15 @@
+# Rust
+/target/
+# Node
+/node_modules/
+/dist/
+# Dependências baixadas pelos scripts (PDFium, EPUBCheck)
+/vendor/
+# Pacotes gerados pelo Docker
+/dist-packages/
+# Gerados pelo Tauri
+/src-tauri/gen/
+# Editores e sistema
+.DS_Store
+Thumbs.db
+*.log

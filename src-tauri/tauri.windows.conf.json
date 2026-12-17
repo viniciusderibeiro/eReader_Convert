@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["nsis", "msi"],
+    "resources": {
+      "../vendor/pdfium/win-x64/bin/pdfium.dll": "pdfium/pdfium.dll",
+      "../vendor/pdfium/win-x64/LICENSE": "pdfium/LICENSE.txt"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": { "installMode": "currentUser", "languages": ["PortugueseBR", "English"] },
+      "wix": { "language": ["pt-BR", "en-US"] }
+    }
+  }
+}

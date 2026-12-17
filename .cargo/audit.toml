@@ -1,0 +1,11 @@
+# Exceções do cargo-audit, cada uma com justificativa (ver docs/DECISOES.md, D-SEC1).
+[advisories]
+ignore = [
+  # quick-xml 0.38.4 (DoS quadrático ao ler XML não confiável). Chega apenas por
+  # typst-library → hayagriva → citationberg, que lê estilos CSL de bibliografia embutidos.
+  # O app não gera bibliografias e o World do typst nega acesso a qualquer arquivo externo;
+  # nenhum XML do usuário passa por essa versão. O código do projeto usa quick-xml 0.42
+  # (corrigida). Remover quando o typst atualizar o citationberg.
+  "RUSTSEC-2026-0194",
+  "RUSTSEC-2026-0195",
+]

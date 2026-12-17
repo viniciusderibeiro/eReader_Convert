@@ -1,0 +1,119 @@
+# Ambiente local do eReader Convert (Linux). Comandos:
+#   docker compose build            monta a imagem
+#   docker compose run --rm setup   baixa dependências (crates, npm, PDFium, EPUBCheck)
+#   docker compose run --rm test    lint, tipos, testes e build do frontend, sem rede
+#   docker compose run --rm build   gera os pacotes .deb e .rpm
+#   docker compose run --rm audit   verifica vulnerabilidades
+#   docker compose run --rm dev     abre um terminal no ambiente
+#   docker compose run --rm gui     abre o aplicativo (Linux com X11)
+#   docker compose down -v          remove caches e volumes
+#
+# Limites ajustáveis: APP_CPUS (padrão 4) e APP_MEM (padrão 8g).
+
+x-base: &base
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: ereader-convert-dev:0.1.0
+  user: "1000:1000"
+  working_dir: /workspace
+  volumes:
+    - .:/workspace
+    - cargo-home:/cache/cargo
+    - cargo-target:/cache/target
+    - npm-cache:/cache/npm
+    - node-modules:/workspace/node_modules
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  cpus: ${APP_CPUS:-4}
+  mem_limit: ${APP_MEM:-8g}
+  init: true
+
+x-offline: &offline
+  network_mode: none
+  environment:
+    CARGO_NET_OFFLINE: "true"
+    npm_config_offline: "true"
+    CARGO_TERM_COLOR: always
+
+services:
+  setup:
+    <<: *base
+    command:
+      - bash
+      - -euc
+      - |
+        cargo fetch --locked
+        npm ci --no-audit --no-fund
+        scripts/fetch-pdfium.sh linux-x64
+        scripts/fetch-epubcheck.sh
+        echo "Dependências prontas."
+
+  test:
+    <<: [*base, *offline]
+    command:
+      - bash
+      - -euc
+      - |
+        cargo fmt --all --check
+        cargo clippy --workspace --all-targets --locked -- -D warnings
+        cargo test --workspace --locked
+        npm run lint
+        npm run typecheck
+        npm test
+        npm run build
+        echo "Todos os testes passaram."
+
+  build:
+    <<: *base
+    command:
+      - bash
+      - -euc
+      - |
+        npm run tauri build -- --bundles deb rpm
+        echo "Pacotes em /cache/target/release/bundle (volume cargo-target)."
+        mkdir -p dist-packages
+        cp -v /cache/target/release/bundle/deb/*.deb /cache/target/release/bundle/rpm/*.rpm dist-packages/
+
+  audit:
+    <<: *base
+    command:
+      - bash
+      - -euc
+      - |
+        cargo audit
+        npm audit --audit-level=moderate
+
+  dev:
+    <<: *base
+    stdin_open: true
+    tty: true
+    command: bash
+
+  gui:
+    <<: [*base, *offline]
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      CARGO_NET_OFFLINE: "true"
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+    volumes:
+      - .:/workspace
+      - cargo-home:/cache/cargo
+      - cargo-target:/cache/target
+      - npm-cache:/cache/npm
+      - node-modules:/workspace/node_modules
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+    command:
+      - bash
+      - -euc
+      - |
+        npm run build
+        cargo run --locked -p ereader-convert --release --features tauri/custom-protocol
+
+volumes:
+  cargo-home:
+  cargo-target:
+  npm-cache:
+  node-modules:

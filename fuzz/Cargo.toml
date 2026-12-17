@@ -1,0 +1,55 @@
+[package]
+name = "ereader-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ereader-core = { path = "../core" }
+
+[[bin]]
+name = "sniff"
+path = "fuzz_targets/sniff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xtc_reader"
+path = "fuzz_targets/xtc_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xtg_xth_decode"
+path = "fuzz_targets/xtg_xth_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_reader"
+path = "fuzz_targets/epub_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xhtml_parse"
+path = "fuzz_targets/xhtml_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "txt_decode"
+path = "fuzz_targets/txt_decode.rs"
+test = false
+doc = false
+bench = false
