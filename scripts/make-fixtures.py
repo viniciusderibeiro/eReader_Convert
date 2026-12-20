@@ -1,7 +1,7 @@
 """Gera fixtures de teste que exigem ferramentas externas (pypdf).
 
 Uso: python scripts/make-fixtures.py
-Saída: core/tests/fixtures/protegido.pdf (senha: senha123), texto original de autoria do projeto.
+Saída: backend/core/tests/fixtures/protegido.pdf (senha: senha123), texto original de autoria do projeto.
 """
 import io
 import pathlib
@@ -9,7 +9,7 @@ import pathlib
 from pypdf import PdfReader, PdfWriter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "core" / "tests" / "fixtures"
+OUT = ROOT / "backend" / "core" / "tests" / "fixtures"
 
 
 def minimal_text_pdf(text: str) -> bytes:

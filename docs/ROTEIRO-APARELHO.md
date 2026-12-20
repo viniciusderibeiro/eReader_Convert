@@ -3,7 +3,7 @@
 Execute antes de cada versão. Anote o modelo (Classic/Pro), a versão do firmware e o resultado.
 
 ## Preparação
-1. Gere os arquivos de teste com o app (padrões: X4 Classic, dithering 0,8):
+1. Gere os arquivos de teste com o app (padrões: X4 Classic, Atkinson, intensidade 1,0):
    - `texto.txt` → XTC e XTCH (fonte 9 pt, margens 3 mm).
    - um EPUB com capa, sumário e imagens → XTC, XTCH, PDF e BMP.
    - um PDF com texto e um PDF escaneado → XTC e XTCH.

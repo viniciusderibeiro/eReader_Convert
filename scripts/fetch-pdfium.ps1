@@ -19,7 +19,9 @@ try {
     $Actual = (Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant()
     if ($Actual -ne $Sha256) { throw "SHA-256 inválido: $Actual" }
     New-Item -ItemType Directory -Force $Dest | Out-Null
-    tar -xzf $Archive -C $Dest
+    # O tar do Windows, e não o do Git, que interpreta "C:" como nome de servidor.
+    & "$env:SystemRoot\System32\tar.exe" -xzf $Archive -C $Dest
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $Lib)) { throw "Falha ao extrair $Archive" }
     Write-Host "PDFium instalado em $Lib"
     Write-Host "Defina PDFIUM_DYNAMIC_LIB_PATH=$(Join-Path $Dest 'bin')"
 } finally {

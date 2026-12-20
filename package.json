@@ -8,15 +8,16 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "lint": "eslint .",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json",
-    "test": "node scripts/vitest.mjs run",
-    "test:watch": "node scripts/vitest.mjs",
+    "dev": "vite frontend",
+    "build": "vite build frontend",
+    "preview": "vite preview frontend",
+    "lint": "eslint --config frontend/eslint.config.js .",
+    "typecheck": "vue-tsc --noEmit -p frontend/tsconfig.app.json",
+    "test": "node scripts/vitest.mjs run --root frontend && node --test \"scripts/*.test.mjs\"",
+    "test:watch": "node scripts/vitest.mjs --root frontend",
     "tauri": "tauri",
-    "test:e2e": "node --test \"e2e/**/*.test.mjs\""
+    "test:e2e": "node --test \"frontend/e2e/**/*.test.mjs\"",
+    "setup": "node scripts/setup.mjs"
   },
   "dependencies": {
     "@lucide/vue": "1.93.0",

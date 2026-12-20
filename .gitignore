@@ -1,14 +1,15 @@
 # Rust
-/target/
+/backend/target/
 # Node
-/node_modules/
-/dist/
+node_modules/
+/frontend/dist/
 # Dependências baixadas pelos scripts (PDFium, EPUBCheck)
 /vendor/
-# Pacotes gerados pelo Docker
-/dist-packages/
+# Arquivos de setup gerados por "npm run setup"
+/setup/*
+!/setup/LEIA-ME.md
 # Gerados pelo Tauri
-/src-tauri/gen/
+/backend/app/gen/
 # Editores e sistema
 .DS_Store
 Thumbs.db

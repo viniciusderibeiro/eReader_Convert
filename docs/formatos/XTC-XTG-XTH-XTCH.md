@@ -1,8 +1,6 @@
 # Formatos XTG, XTH, XTC e XTCH — resumo usado pela implementação
 
 Fonte: especificação pública "XTC/XTG/XTH/XTCH Format Technical Specification (for Xteink X4)"
-(https://gist.github.com/CrazyCoder/b125f26d6987c0620058249f59f1327d), referenciada pelo README do
-xtctool. O próprio documento avisa que pode conter imprecisões. **Nenhum código do xtctool foi lido.**
 
 Este arquivo é um resumo escrito para este projeto. Escolhas feitas onde a fonte é ambígua estão em
 `docs/DECISOES.md` (seção "Formatos Xteink").

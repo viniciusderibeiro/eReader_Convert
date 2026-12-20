@@ -1,7 +1,7 @@
 # Licenças de terceiros
 
 O eReader Convert é MIT. Dependências GPL, LGPL e AGPL são proibidas (verificado pelo
-`cargo deny check licenses` no CI, configuração em `deny.toml`). MuPDF (AGPL) não é usado.
+`cargo deny check licenses`, configuração em `deny.toml`). MuPDF (AGPL) não é usado.
 
 | Componente | Uso | Licença |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ O eReader Convert é MIT. Dependências GPL, LGPL e AGPL são proibidas (verific
 | Atkinson Hyperlegible (Braille Institute) | Fonte sem serifa embutida | OFL-1.1 (`core/assets/fonts/OFL.txt`) |
 | Tesseract OCR | OCR (executável externo, não distribuído no pacote) | Apache-2.0 |
 | image, zip, quick-xml, sha2, rayon, serde, thiserror, tracing, encoding_rs, flate2, natord, tempfile | Núcleo | MIT e/ou Apache-2.0 (encoding_rs: + BSD-3) |
-| Tauri, tauri-plugin-dialog, webview2-com | Aplicativo desktop | MIT / Apache-2.0 |
+| Tauri, tauri-plugin-dialog, tauri-plugin-opener, webview2-com | Aplicativo desktop | MIT / Apache-2.0 |
 | Vue, Pinia, vue-i18n, @tanstack/vue-virtual, Tailwind CSS | Interface | MIT |
 | Lucide (@lucide/vue) | Ícones | ISC |
 | EPUBCheck (W3C) | Validação nos testes (não distribuído) | BSD-3-Clause |
