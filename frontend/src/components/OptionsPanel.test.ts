@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const planWarnings = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => [{ code: 'ocr', message: 'Usará OCR' }])
 vi.mock('../lib/api', () => ({ api: { planWarnings: (...a: unknown[]) => planWarnings(...a) } }))
-const pickFolder = vi.fn()
-vi.mock('../lib/dialogs', () => ({ pickFolder: () => pickFolder() }))
 
 import OptionsPanel from './OptionsPanel.vue'
 import { useQueueStore } from '../stores/queue'
@@ -41,14 +39,5 @@ describe('OptionsPanel', () => {
     const { w } = setup()
     await vi.waitFor(() => expect(w.get('[role=note]').text()).toContain('Usará OCR'))
     expect(planWarnings).toHaveBeenCalledWith('pdf', true, expect.objectContaining({ target: 'xtch' }))
-  })
-
-  it('changes the suggested folder and goes back to the original one', async () => {
-    const { settings, w } = setup()
-    pickFolder.mockResolvedValue('/saida')
-    await w.get('[aria-label="Escolher pasta…"]').trigger('click')
-    await vi.waitFor(() => expect(settings.settings.outputDir).toBe('/saida'))
-    await w.get('button[aria-label="Mesma pasta do original"]').trigger('click')
-    expect(settings.settings.outputDir).toBeNull()
   })
 })

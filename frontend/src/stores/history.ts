@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '../lib/api'
-import { basename } from '../lib/format'
 import type { HistoryEntry } from '../lib/types'
-import { toCommandError } from '../lib/types'
+import { describeError } from '../i18n'
 
 export const useHistoryStore = defineStore('history', () => {
   const entries = ref<HistoryEntry[]>([])
@@ -15,7 +14,7 @@ export const useHistoryStore = defineStore('history', () => {
     const q = filter.value.trim().toLowerCase()
     if (!q) return entries.value
     return entries.value.filter((e) =>
-      [...e.sources, ...e.outputs].some((o) => basename(o.path).toLowerCase().includes(q)),
+      [...e.sources, ...e.outputs].some((o) => o.name.toLowerCase().includes(q)),
     )
   })
 
@@ -25,7 +24,7 @@ export const useHistoryStore = defineStore('history', () => {
       entries.value = await api.listHistory()
       error.value = null
     } catch (e) {
-      error.value = toCommandError(e).message
+      error.value = describeError(e)
     } finally {
       loading.value = false
     }

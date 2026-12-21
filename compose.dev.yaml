@@ -1,0 +1,48 @@
+# Desenvolvimento, com o código da pasta montado nos contêineres: http://localhost:5173
+#
+#   docker compose -f compose.dev.yaml up
+#
+# A interface atualiza sozinha. Depois de mudar o Rust:
+#   docker compose -f compose.dev.yaml restart api
+name: ereader-convert-dev
+
+services:
+  api:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: dev
+    init: true
+    command: cargo run --locked -p ereader-server
+    environment:
+      ERC_ADDR: 0.0.0.0:8000
+      ERC_DATA_DIR: /data
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+    volumes:
+      - .:/workspace:ro
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-target:/cache/target
+      - data:/data
+
+  web:
+    platform: linux/amd64
+    build:
+      context: frontend
+      target: deps
+    init: true
+    command: npm run dev -- --host 0.0.0.0
+    environment:
+      ERC_API_URL: http://api:8000
+      ERC_POLLING: "1"
+    volumes:
+      - ./frontend:/app
+      # As dependências do Linux ficam na imagem, separadas das instaladas no computador.
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"
+
+volumes:
+  cargo-registry:
+  cargo-target:
+  data:

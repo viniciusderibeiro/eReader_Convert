@@ -13,11 +13,11 @@ describe('history store', () => {
     listHistory.mockReset()
     listHistory.mockResolvedValue([
       historyEntry(),
-      historyEntry({ id: 'h2', sources: [{ path: '/livro/outro.txt', sha256: '', bytes: 1 }], outputs: [] }),
+      historyEntry({ id: 'h2', sources: [{ name: 'outro.txt', sha256: '', bytes: 1 }], outputs: [] }),
     ])
   })
 
-  it('filters by source or output file name, not by folder', async () => {
+  it('filters by source or output file name', async () => {
     const h = useHistoryStore()
     await h.load()
     h.filter = ' LIVRO '
@@ -34,7 +34,7 @@ describe('history store', () => {
     expect(h.entries).toEqual([])
     listHistory.mockRejectedValue({ code: 'io', message: 'disco' })
     await h.load()
-    expect(h.error).toBe('disco')
+    expect(h.error).toBe('Erro de leitura ou gravação. disco')
     expect(h.loading).toBe(false)
   })
 })

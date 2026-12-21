@@ -21,6 +21,18 @@ fn sanitizes_names() {
     assert_eq!(sanitize_stem("Livro\u{0007}bom"), "Livro_bom");
 }
 
+#[test]
+fn long_names_in_any_script_fit_the_linux_limit() {
+    let stem = sanitize_stem(&"漢".repeat(400));
+    assert_eq!(stem.len() % 3, 0, "não corta um caractere ao meio");
+    let dir = tempfile::tempdir().unwrap();
+    let mut set = OutputSet::new();
+    let target = dir.path().join(format!("{stem}_0001.xtch"));
+    write!(set.create(&target).unwrap(), "x").unwrap();
+    set.commit().unwrap();
+    assert!(target.exists());
+}
+
 fn single(ext: &'static str) -> impl Fn(&str) -> Vec<String> {
     move |s| vec![format!("{s}.{ext}")]
 }

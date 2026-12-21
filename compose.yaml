@@ -1,0 +1,61 @@
+# eReader Convert: http://localhost:8480
+#
+#   docker compose up -d --build    monta e inicia
+#   docker compose logs -f          acompanha
+#   docker compose down             para (preferências e histórico são mantidos)
+#   docker compose down -v          para e apaga os dados
+#
+# Ajustes opcionais em um arquivo .env: veja .env.example.
+name: ereader-convert
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  restart: on-failure
+
+services:
+  api:
+    <<: *hardening
+    platform: linux/amd64
+    image: ereader-convert-api:0.2.0
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    init: true
+    environment:
+      ERC_ALLOWED_HOSTS: ${ERC_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}
+      ERC_RETENTION_HOURS: ${ERC_RETENTION_HOURS:-24}
+      ERC_LOG: ${ERC_LOG:-info}
+    volumes:
+      - data:/data
+    # Sem acesso à internet: os documentos não têm como sair do computador.
+    networks: [internal]
+    cpus: ${ERC_CPUS:-4}
+    mem_limit: ${ERC_MEMORY:-4g}
+
+  web:
+    <<: *hardening
+    platform: linux/amd64
+    image: ereader-convert-web:0.2.0
+    build:
+      context: frontend
+      target: runtime
+    depends_on:
+      api:
+        condition: service_healthy
+    # Só este computador acessa.
+    ports:
+      - "127.0.0.1:${ERC_PORT:-8480}:8080"
+    networks: [internal, public]
+
+networks:
+  internal:
+    internal: true
+  public:
+
+volumes:
+  data:

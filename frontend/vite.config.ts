@@ -2,18 +2,15 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
-// https://v2.tauri.app/start/frontend/vite/
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
   clearScreen: false,
   server: {
-    port: 1420,
+    port: 5173,
     strictPort: true,
-  },
-  envPrefix: ['VITE_', 'TAURI_ENV_*'],
-  build: {
-    target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari15',
-    minify: !process.env.TAURI_ENV_DEBUG,
-    sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // O servidor recusa pedidos de outra origem; sem `changeOrigin`, ele recebe o endereço do Vite.
+    proxy: { '/api': { target: process.env.ERC_API_URL ?? 'http://127.0.0.1:8000' } },
+    // Pastas do Windows montadas no contêiner não avisam mudanças ao Linux.
+    watch: { usePolling: process.env.ERC_POLLING === '1', interval: 300 },
   },
 })

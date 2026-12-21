@@ -2,16 +2,16 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  CircleAlert, CircleCheck, CircleSlash, ExternalLink, FileText, Images, Lock, LoaderCircle, RotateCcw, Square, X,
+  CircleAlert, CircleCheck, CircleSlash, Download, FileText, Images, Lock, LoaderCircle, RotateCcw, Square, X,
 } from '@lucide/vue'
 import type { QueueItem } from '../stores/queue'
-import { basename, formatBytes } from '../lib/format'
-import { useOutputFile } from '../composables/useOutputFile'
+import { formatBytes } from '../lib/format'
+import { useDownload } from '../composables/useDownload'
 
 const props = defineProps<{ item: QueueItem; selected: boolean }>()
 const emit = defineEmits<{ select: []; cancel: []; retry: []; remove: [] }>()
 const { t } = useI18n()
-const { openFile } = useOutputFile()
+const { downloadFile, downloadArchive } = useDownload()
 
 const percent = computed(() => {
   const p = props.item.progress
@@ -24,9 +24,9 @@ const statusIcon = computed(() => {
     case 'done': return { icon: CircleCheck, cls: 'text-success' }
     case 'error':
     case 'invalid': return { icon: CircleAlert, cls: 'text-danger' }
-    case 'cancelled':
-    case 'skipped': return { icon: CircleSlash, cls: 'text-faint' }
+    case 'cancelled': return { icon: CircleSlash, cls: 'text-faint' }
     case 'needsPassword': return { icon: Lock, cls: 'text-warning' }
+    case 'uploading':
     case 'inspecting':
     case 'converting': return { icon: LoaderCircle, cls: 'text-accent animate-spin' }
     default: return null
@@ -41,7 +41,15 @@ const meta = computed(() => {
   return parts.join(' · ')
 })
 
-const output = computed(() => (props.item.status === 'done' ? props.item.report?.outputs[0]?.path : undefined))
+const output = computed(() => (props.item.status === 'done' ? props.item.report?.outputs[0]?.name : undefined))
+const many = computed(() => (props.item.report?.outputs.length ?? 0) > 1)
+const active = computed(() => ['uploading', 'converting'].includes(props.item.status) && !!props.item.progress)
+
+function download() {
+  const { jobId } = props.item
+  if (!jobId || !output.value) return
+  void (many.value ? downloadArchive([jobId]) : downloadFile(jobId, output.value))
+}
 const canCancel = computed(() => ['converting', 'queued'].includes(props.item.status))
 const canRetry = computed(() => ['error', 'cancelled'].includes(props.item.status))
 </script>
@@ -58,12 +66,12 @@ const canRetry = computed(() => ['error', 'cancelled'].includes(props.item.statu
     <component :is="item.inputs.length > 1 ? Images : FileText" :size="18" class="shrink-0 text-muted" aria-hidden="true" />
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-2">
-        <span class="truncate font-medium text-fg" :title="item.inputs.join('\n')">{{ item.name }}</span>
+        <span class="truncate font-medium text-fg" :title="item.inputs.map((i) => i.name).join('\n')">{{ item.name }}</span>
       </div>
       <div class="flex items-center gap-2 text-[12px] text-faint">
         <span class="truncate">{{ meta }}</span>
-        <span v-if="item.status === 'converting' && item.progress" class="shrink-0 text-accent">
-          {{ t(`stages.${item.progress.stage}`) }} {{ item.progress.total > 1 ? `${item.progress.done}/${item.progress.total}` : '' }}
+        <span v-if="active && item.progress" class="shrink-0 text-accent">
+          {{ t(`stages.${item.progress.stage}`) }} {{ item.status === 'uploading' ? `${percent}%` : item.progress.total > 1 ? `${item.progress.done}/${item.progress.total}` : '' }}
         </span>
         <span
           v-else
@@ -79,11 +87,11 @@ const canRetry = computed(() => ['error', 'cancelled'].includes(props.item.statu
           type="button"
           class="flex min-w-0 cursor-pointer items-center gap-1 text-accent hover:underline"
           :title="output"
-          :aria-label="t('outputs.open', { name: basename(output) })"
-          @click.stop="openFile(output)"
+          :aria-label="many ? t('outputs.downloadZip') : t('outputs.download', { name: output })"
+          @click.stop="download"
         >
-          <span class="truncate">{{ basename(output) }}</span>
-          <ExternalLink :size="12" class="shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ many ? t('outputs.files', item.report!.outputs.length) : output }}</span>
+          <Download :size="12" class="shrink-0" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -100,7 +108,7 @@ const canRetry = computed(() => ['error', 'cancelled'].includes(props.item.statu
       </button>
     </div>
     <div
-      v-if="item.status === 'converting'"
+      v-if="active"
       class="absolute inset-x-3 bottom-1 h-0.5 overflow-hidden rounded bg-elevated"
       role="progressbar"
       :aria-valuenow="percent"

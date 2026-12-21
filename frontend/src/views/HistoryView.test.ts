@@ -2,16 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const listHistory = vi.fn()
 const clearHistory = vi.fn(async () => {})
-const openOutput = vi.fn<(path: string) => Promise<boolean>>(async () => true)
-const revealOutput = vi.fn<(path: string) => Promise<void>>(async () => {})
-vi.mock('../lib/api', () => ({
-  api: {
-    listHistory: () => listHistory(),
-    clearHistory: () => clearHistory(),
-    openOutput: (p: string) => openOutput(p),
-    revealOutput: (p: string) => revealOutput(p),
-  },
-}))
+vi.mock('../lib/api', () => ({ api: { listHistory: () => listHistory(), clearHistory: () => clearHistory() } }))
+const download = vi.hoisted(() => ({ downloadFile: vi.fn(), downloadArchive: vi.fn() }))
+vi.mock('../composables/useDownload', () => ({ useDownload: () => download }))
 
 import HistoryView from './HistoryView.vue'
 import { fakeLayout, freshPinia, historyEntry, mountApp } from '../test/helpers'
@@ -22,15 +15,22 @@ describe('HistoryView', () => {
     fakeLayout()
   })
 
-  it('opens a past conversion, or its folder when there are many files', async () => {
-    const many = ['/b/p_001.bmp', '/b/p_002.bmp'].map((path) => ({ path, sha256: 'x', bytes: 1 }))
+  it('downloads a past conversion, or a ZIP when there are many files', async () => {
+    const many = ['p_001.bmp', 'p_002.bmp'].map((name) => ({ name, sha256: 'x', bytes: 1 }))
     listHistory.mockResolvedValue([historyEntry(), historyEntry({ id: 'h2', outputs: many })])
     const w = mountApp(HistoryView)
     await vi.waitFor(() => expect(w.findAll('article')).toHaveLength(2))
-    await w.get('[aria-label="Abrir livro.xtch"]').trigger('click')
-    expect(openOutput).toHaveBeenCalledWith('/b/livro.xtch')
+    await w.get('[aria-label="Baixar livro.xtch"]').trigger('click')
+    expect(download.downloadFile).toHaveBeenCalledWith('h1', 'livro.xtch')
     await w.findAll('button').find((b) => b.text() === '2 arquivos')!.trigger('click')
-    expect(revealOutput).toHaveBeenCalledWith('/b/p_001.bmp')
+    expect(download.downloadArchive).toHaveBeenCalledWith(['h2'])
+  })
+
+  it('has no link when the files were already deleted', async () => {
+    listHistory.mockResolvedValue([historyEntry({ available: false })])
+    const w = mountApp(HistoryView)
+    await vi.waitFor(() => expect(w.text()).toContain('livro.xtch (apagado do servidor)'))
+    expect(w.find('[aria-label^="Baixar"]').exists()).toBe(false)
   })
 
   it('clears only after confirmation', async () => {

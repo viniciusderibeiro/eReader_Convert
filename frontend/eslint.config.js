@@ -5,13 +5,13 @@ import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescri
 
 export default defineConfigWithVueTs(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', 'backend/**', 'vendor/**', 'docs/**'],
+    ignores: ['dist/**', 'test-results/**'],
   },
   js.configs.recommended,
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommended,
   {
-    files: ['scripts/**/*.{js,mjs}', 'frontend/e2e/**/*.mjs', 'frontend/*.config.{js,ts}'],
+    files: ['scripts/**/*.mjs', 'e2e/**/*.ts', '*.config.{js,ts}'],
     languageOptions: { globals: { ...globals.node } },
   },
   {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { basename, dirname, formatBytes, formatFromPath, joinPath, naturalCompare, plain, stem, uid } from './format'
+import { formatBytes, formatFromName, naturalCompare, plain, uid, uuid } from './format'
 
 describe('format utils', () => {
   it('formats bytes in pt-BR', () => {
@@ -9,28 +9,10 @@ describe('format utils', () => {
     expect(formatBytes(-1)).toBe('—')
   })
 
-  it('handles Windows and Linux paths', () => {
-    expect(basename('C:\\Livros\\a.pdf')).toBe('a.pdf')
-    expect(basename('/home/u/b.epub')).toBe('b.epub')
-    expect(dirname('C:\\Livros\\a.pdf')).toBe('C:\\Livros')
-  })
-
-  it('keeps the root separator (files saved directly on a drive or SD card)', () => {
-    expect(dirname('E:\\a.pdf')).toBe('E:\\')
-    expect(dirname('/a.pdf')).toBe('/')
-    expect(joinPath('E:\\', 'a.xtc')).toBe('E:\\a.xtc')
-    expect(joinPath('C:\\Livros', 'a.xtc')).toBe('C:\\Livros\\a.xtc')
-    expect(joinPath('/home/u', 'a.xtc')).toBe('/home/u/a.xtc')
-  })
-
-  it('removes only the last extension', () => {
-    expect(stem('/a/livro.v2.pdf')).toBe('livro.v2')
-    expect(stem('/a/.oculto')).toBe('.oculto')
-    expect(stem('/a/sem')).toBe('sem')
-  })
-
   it('creates unique ids and plain copies', () => {
     expect(uid()).not.toBe(uid())
+    expect(uuid()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(uuid()).not.toBe(uuid())
     const source = { a: [1] }
     const copy = plain(source)
     copy.a.push(2)
@@ -38,9 +20,10 @@ describe('format utils', () => {
   })
 
   it('detects supported extensions only', () => {
-    expect(formatFromPath('x.XTCH')).toBe('xtch')
-    expect(formatFromPath('x.docx')).toBeNull()
-    expect(formatFromPath('sem-extensao')).toBeNull()
+    expect(formatFromName('x.XTCH')).toBe('xtch')
+    expect(formatFromName('x.docx')).toBeNull()
+    expect(formatFromName('sem-extensao')).toBeNull()
+    expect(formatFromName('pdf')).toBeNull()
   })
 
   it('sorts naturally', () => {

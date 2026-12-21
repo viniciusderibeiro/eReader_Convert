@@ -1,6 +1,6 @@
 # Central de conversão de PDF para XTC
 
-Você é um desenvolvedor sênior em Rust, Tauri e Vue. Construa um aplicativo desktop de código aberto, para Windows e Linux, que converta arquivos entre os formatos `.pdf`, `.xtc`, `.xtch`, `.epub`, `.txt` e `.bmp`, em qualquer direção, validando cada entrada com segurança e otimizando a saída para telas e-ink. Todo o processamento é local e offline.
+Você é um desenvolvedor sênior em Rust e Vue. Construa um aplicativo web de código aberto, executado em contêineres do Docker na máquina de cada pessoa, que converta arquivos entre os formatos `.pdf`, `.xtc`, `.xtch`, `.epub`, `.txt` e `.bmp`, em qualquer direção, validando cada entrada com segurança e otimizando a saída para telas e-ink. Todo o processamento é local: os documentos não saem do computador.
 
 ### Formatos de entrada e saída
 
@@ -59,8 +59,8 @@ Algoritmo em Rust (edição estável atual), seguindo as boas práticas de:
 
 #### Arquitetura
 
-- `core`: crate de conversão, sem dependência do Tauri.
-- `app`: comandos, permissões e integração com a interface.
+- `core`: crate de conversão, sem dependência do servidor.
+- `server`: API HTTP (Axum), armazenamento, envios e downloads.
 - Cada formato tem um leitor e um escritor que passam por um modelo intermediário comum (páginas, texto, imagens e metadados). Não criar um conversor para cada par de formatos.
 
 #### Bibliotecas sugeridas
@@ -75,7 +75,7 @@ Algoritmo em Rust (edição estável atual), seguindo as boas práticas de:
 - Limites configuráveis de tamanho (padrão 500 MB), número de páginas (padrão 5.000), dimensões de renderização e tempo de processamento.
 - Nunca executar JavaScript, anexos ou links contidos nos arquivos.
 - Calcular SHA-256 da origem e da saída.
-- Gravar em arquivo temporário e renomear somente após o sucesso. Conflitos de nome seguem a regra definida em Armazenamento.
+- Gravar em arquivo temporário e renomear somente após o sucesso. Cada conversão grava em uma pasta própria.
 - Sanitizar nomes e caminhos de saída.
 - Sem `unwrap()` em entrada externa e sem `unsafe` sem justificativa documentada.
 
@@ -99,9 +99,8 @@ A interface se inspira na experiência do Obsidian (https://obsidian.md). O Obsi
 
 ### Frontend
 
-Tauri 2, Vue 3 (Composition API, `<script setup>`) e TypeScript, com Vite.
+Vue 3 (Composition API, `<script setup>`) e TypeScript, com Vite.
 
-- https://v2.tauri.app/
 - https://vuejs.org/
 
 #### Responsabilidades
@@ -113,7 +112,6 @@ O frontend cuida apenas da interação. Leitura, validação e conversão são e
 - **Pinia:** fila de conversão e preferências.
 - **Tailwind CSS:** estilização, com variáveis CSS para os temas.
 - **Lucide:** ícones.
-- **Plugin dialog do Tauri:** seleção de arquivos e pasta de destino.
 
 #### Telas e componentes
 
@@ -125,15 +123,23 @@ O frontend cuida apenas da interação. Leitura, validação e conversão são e
 
 #### Comunicação
 
-- Ações chamam comandos Rust por `invoke`; progresso chega por `Channel`.
-- Arquivos são passados pelo caminho, sem trafegar o conteúdo pela interface.
-- Erros retornam com código e mensagem.
+- API HTTP na mesma origem (`/api`); progresso linha a linha (NDJSON).
+- O arquivo é enviado uma vez, com progresso, e depois referido por um identificador. O navegador nunca informa caminhos do servidor.
+- Erros retornam com código e mensagem. A interface explica quando o servidor está parado e permite tentar de novo.
 
 #### Desempenho e segurança
 
 - Virtualização de listas longas e pré-visualizações sob demanda.
-- Capabilities restritas ao mínimo.
+- Envios e downloads em fluxo, sem carregar o arquivo inteiro na memória.
+- Sem login, por atender só o próprio computador: porta publicada em `127.0.0.1`, verificação de `Host` e de origem.
 - Content Security Policy ativa, sem scripts ou recursos remotos.
+
+### Contêineres
+
+- Cada tecnologia em seu contêiner: `web` (nginx com a interface) e `api` (Rust, PDFium e Tesseract). Um único comando inicia tudo: `docker compose up -d --build`.
+- Desenvolvimento e testes também em contêineres; só o Docker é exigido no computador.
+- O contêiner que converte não tem acesso à internet.
+- Imagens em versões fixas (digest), usuário sem root, sem capabilities, sistema de arquivos somente leitura e limites de CPU e memória.
 
 ### Testes
 
@@ -142,30 +148,29 @@ O frontend cuida apenas da interação. Leitura, validação e conversão são e
 - **Arquivos de referência:** comparar cabeçalho, número de páginas e pixels das saídas. Validar EPUB com o EPUBCheck.
 - **Robustez:** `proptest` e `cargo-fuzz` na leitura de entradas.
 - **Frontend:** Vitest e Vue Test Utils.
-- **Ponta a ponta:** `tauri-driver` em Windows e Linux.
-- **Antes de publicar (manual; CI removido, ver D-C3):** `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo audit`, lint, checagem de tipos e build.
+- **Ponta a ponta:** Playwright em Chromium e Firefox, contra os contêineres como são entregues.
+- **Antes de publicar (manual; CI removido, ver D-C3):** os serviços `test-backend`, `test-frontend`, `e2e` e `audit` do `compose.test.yaml`.
 - **Aparelho real:** roteiro manual para abrir os arquivos no Xteink.
 
 ### Armazenamento
 
-Seguir o modelo do Filee: arquivos locais em JSON, sem banco de dados, servidor, conta ou telemetria.
+Seguir o modelo do Filee: arquivos locais em JSON, sem banco de dados, conta ou telemetria.
 
-#### Arquivos convertidos
+#### Arquivos enviados e convertidos
 
-- Perguntar onde salvar a cada conversão: um arquivo, pasta e nome; vários, uma pasta para todos. A janela sugere a pasta do original ou a definida nas configurações.
-- O arquivo convertido aparece como link, que o abre no programa padrão do computador.
-- Nunca sobrescrever o original.
-- Se o nome já existir: renomear com ` (2)`, ` (3)` (padrão), substituir ou pular, conforme a configuração.
-- Em falha ou cancelamento, apagar o que a própria conversão começou a gravar, sem tocar em arquivos que já existiam.
+- Ficam no volume de dados do Docker, por 24 horas (ajustável). Envios são apagados antes, ao sair da fila.
+- O resultado é baixado pelo navegador: um arquivo direto, vários em um ZIP. O nome é o do original.
+- Resultados podem ser baixados de novo pelo Histórico enquanto existirem. Limpar o histórico também os apaga.
+- Em falha, cancelamento ou fechamento da página, apagar o que a conversão começou a gravar.
 
 #### Dados do aplicativo
 
-No diretório de dados do usuário fornecido pelo Tauri:
+No volume de dados:
 
-- `settings.json`: tema, pasta de saída, regra de conflito e limite do histórico.
+- `settings.json`: tema, opções, limites e tamanho do histórico.
 - `presets.json`: opções de conversão salvas.
 - `profiles.json`: perfis de dispositivo.
-- `history.json`: origem, saídas, preset, data, status, erros e hashes.
+- `history.json`: origem, saídas, data, status, erros e hashes.
 
 Regras:
 
@@ -173,19 +178,19 @@ Regras:
 - Arquivo ausente usa os valores padrão. Arquivo corrompido é copiado para `.broken` antes disso.
 - Versão do esquema em `settings.json`, com migração entre versões.
 - Histórico limitado a 200 itens por padrão (ajustável de 50 a 2.000), podendo ser limpo.
-- Não guardar o conteúdo dos documentos nem senhas.
+- Não guardar senhas. O conteúdo dos documentos só existe nos envios e resultados temporários.
 
 #### Arquivos temporários
 
-- Pasta privada: `%TEMP%` no Windows e o cache do usuário no Linux (`~/.cache`), com permissão 700.
+- Pasta privada no volume de dados, com permissão 700.
 - Apagar após sucesso, erro ou cancelamento, e na inicialização se sobrarem.
 
-## Decisões de escopo (2026-12-17)
+## Decisões de escopo
 
-- Plataformas do MVP: **Windows e Linux**. macOS fica fora do MVP (o código não deve impedi-lo).
+- **Plataforma principal (2026-12-21): web**, em contêineres do Docker, executada localmente por cada pessoa. O aplicativo desktop (Tauri) e os instaladores foram removidos. Não há versão hospedada em servidor público.
 - Dispositivos: apenas a linha **Xteink**.
 - Formatos XTG/XTH/XTC/XTCH: seguir a especificação pública `XTC-XTG-XTH-XTCH.md` (gist de CrazyCoder, referenciada pelo README do xtctool). Divergências e escolhas ficam registradas em `docs/projeto/DECISOES.md`.
-- Docker: removido; o ambiente é preparado conforme `docs/desenvolvimento.md`.
+- Docker (2026-12-21): obrigatório, para uso, desenvolvimento e testes. Substitui a remoção decidida em 2026-12-17.
 - Repositório: GitHub, branch `main`.
 - Pastas: `backend`, `frontend` e `assets` separados; ver `docs/estrutura.md`.
 - Testes: cada arquivo com lógica tem um arquivo irmão de teste na mesma pasta.
@@ -202,5 +207,6 @@ Antes de codar, apresente o plano e as dúvidas. Depois, implemente em etapas, c
 4. TXT e EPUB, com paginação de texto.
 5. OCR.
 6. Histórico, configurações, empacotamento e README.
+7. Migração para web em contêineres.
 
 Não invente detalhes de formato. Se a especificação for ambígua, pergunte.

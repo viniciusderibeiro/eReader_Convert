@@ -1,31 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const openOutput = vi.fn<(path: string) => Promise<boolean>>(async () => true)
-const revealOutput = vi.fn<(path: string) => Promise<void>>(async () => {})
-vi.mock('../lib/api', () => ({
-  api: { openOutput: (p: string) => openOutput(p), revealOutput: (p: string) => revealOutput(p) },
-}))
+const download = vi.hoisted(() => ({ downloadFile: vi.fn(), downloadArchive: vi.fn() }))
+vi.mock('../composables/useDownload', () => ({ useDownload: () => download }))
 
 import ItemPanel from './ItemPanel.vue'
 import { useQueueStore } from '../stores/queue'
-import { freshPinia, mountApp, queueItem, report } from '../test/helpers'
+import { freshPinia, inputFile, mountApp, queueItem, report } from '../test/helpers'
 
 describe('ItemPanel', () => {
   beforeEach(freshPinia)
 
-  it('makes every converted file clickable', async () => {
-    const item = queueItem({ status: 'done', report: report('/s/a_001.bmp', '/s/a_002.bmp') })
+  it('downloads one file or all of them', async () => {
+    const item = queueItem({ status: 'done', jobId: 'j1', report: report('a_001.bmp', 'a_002.bmp') })
     const w = mountApp(ItemPanel, { item })
-    await w.get('[aria-label="Abrir a_002.bmp"]').trigger('click')
-    expect(openOutput).toHaveBeenCalledWith('/s/a_002.bmp')
-    await w.get('[aria-label="Mostrar na pasta"]').trigger('click')
-    expect(revealOutput).toHaveBeenCalledWith('/s/a_001.bmp')
+    await w.get('[aria-label="Baixar a_002.bmp"]').trigger('click')
+    expect(download.downloadFile).toHaveBeenCalledWith('j1', 'a_002.bmp')
+    await w.findAll('button').find((b) => b.text() === 'Baixar ZIP')!.trigger('click')
+    expect(download.downloadArchive).toHaveBeenCalledWith(['j1'])
   })
 
   it('limits the list to five files', () => {
-    const paths = Array.from({ length: 8 }, (_, i) => `/s/p${i}.bmp`)
-    const w = mountApp(ItemPanel, { item: queueItem({ status: 'done', report: report(...paths) }) })
-    expect(w.findAll('[aria-label^="Abrir"]')).toHaveLength(5)
+    const names = Array.from({ length: 8 }, (_, i) => `p${i}.bmp`)
+    const w = mountApp(ItemPanel, { item: queueItem({ status: 'done', jobId: 'j1', report: report(...names) }) })
+    expect(w.findAll('[aria-label^="Baixar p"]')).toHaveLength(5)
     expect(w.text()).toContain('+3')
   })
 
@@ -45,7 +42,7 @@ describe('ItemPanel', () => {
 
   it('reorders combined BMPs', async () => {
     const move = vi.spyOn(useQueueStore(), 'moveInput')
-    const w = mountApp(ItemPanel, { item: queueItem({ inputs: ['/a/1.bmp', '/a/2.bmp'] }) })
+    const w = mountApp(ItemPanel, { item: queueItem({ inputs: [inputFile('1.bmp'), inputFile('2.bmp')] }) })
     await w.findAll('[aria-label="Mover para baixo"]')[0]!.trigger('click')
     expect(move).toHaveBeenCalledWith('item-1', 0, 1)
   })

@@ -1,0 +1,76 @@
+# Verificações em contêineres, sem tocar nos dados do aplicativo. Use com o compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.test.yaml run --rm --build test-backend
+#   docker compose -f compose.yaml -f compose.test.yaml run --rm --build test-frontend
+#   docker compose -f compose.yaml -f compose.test.yaml run --rm --build e2e
+#   docker compose -f compose.yaml -f compose.test.yaml run --rm --build audit
+name: ereader-convert-test
+
+services:
+  api:
+    environment:
+      ERC_ALLOWED_HOSTS: ereader
+
+  web:
+    ports: !reset []
+    # Os navegadores promovem o nome `web` a HTTPS; o e2e usa este outro.
+    networks:
+      internal:
+        aliases: [ereader]
+
+  test-backend:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: dev
+    init: true
+    environment:
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+    volumes:
+      - .:/workspace:ro
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-target:/cache/target
+    command:
+      - bash
+      - -euc
+      - |
+        cargo fmt --all --check
+        cargo clippy --workspace --all-targets --locked -- -D warnings
+        cargo test --workspace --locked
+
+  test-frontend:
+    platform: linux/amd64
+    build:
+      context: frontend
+      target: source
+    command: sh -euc "npm run lint; npm run typecheck; npm test; npm run build"
+
+  # Usa o aplicativo como ele é entregue: navegador → nginx → API.
+  e2e:
+    platform: linux/amd64
+    build:
+      context: frontend
+      target: e2e
+    init: true
+    ipc: host
+    environment:
+      BASE_URL: http://ereader:8080
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [internal]
+
+  audit:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: audit
+    volumes:
+      - .:/workspace:ro
+    command: bash -euc "cargo audit; cargo deny check licenses bans sources"
+
+volumes:
+  cargo-registry:
+  cargo-target:

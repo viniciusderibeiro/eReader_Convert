@@ -4,44 +4,45 @@
 
 ## Instalar
 
-**Windows:** dê dois cliques em `eReader Convert_<versão>_x64-setup.exe`. Não é preciso ser
-administrador. O setup não tem assinatura digital, então o Windows pode mostrar "O Windows
-protegeu o computador": se você confia na origem do arquivo, clique em **Mais informações** e
-**Executar assim mesmo**.
+O único requisito é o Docker com o Compose 2.24 ou mais recente: [Docker Desktop](https://docs.docker.com/get-started/get-docker/)
+no Windows, ou Docker Engine no Linux. PDFium, Tesseract (OCR) e as demais ferramentas já vêm nos contêineres.
 
-**Linux:** na pasta do arquivo, execute:
+Na pasta do projeto:
 
 ```bash
-sudo apt install "./eReader Convert_<versão>_amd64.deb"          # Debian, Ubuntu
-sudo dnf install "./eReader Convert-<versão>-1.x86_64.rpm"       # Fedora
+docker compose up -d --build
 ```
 
-Para usar OCR no Windows, instale também o [Tesseract](desenvolvimento.md#tesseract-ocr). No Linux, ele é
-instalado junto.
+Abra **http://localhost:8480**. A primeira montagem baixa as imagens e compila o servidor, o que leva vários minutos.
+
+## Parar e iniciar
+
+| Comando | Efeito |
+| --- | --- |
+| `docker compose down` | Para o aplicativo; preferências, presets, histórico e resultados são mantidos |
+| `docker compose up -d` | Inicia de novo, sem recompilar |
+| `docker compose logs -f` | Mostra os registros do servidor |
+| `docker compose down -v` | Para e **apaga todos os dados** do aplicativo |
 
 ## Atualizar
 
-1. Feche o eReader Convert.
-2. Execute o setup da versão nova, do mesmo modo que na instalação. Não é preciso desinstalar antes.
+Baixe a versão nova do código (por exemplo, com `git pull`) e execute `docker compose up -d --build`. Os dados são
+mantidos. A versão em uso aparece em **Configurações → Sobre**.
 
-No Windows, o setup avisa que há uma versão anterior e pergunta se deve desinstalá-la primeiro. As duas
-opções servem; se o desinstalador abrir, **não marque** a opção de apagar os dados do aplicativo.
+## Ajustar
 
-Configurações, presets e histórico são mantidos. A versão instalada aparece em **Configurações → Sobre**.
+Copie `.env.example` para `.env`, altere o que precisar e execute `docker compose up -d`.
 
-O aplicativo não procura atualizações sozinho: ele funciona sem internet.
+| Variável | Padrão | Para que serve |
+| --- | --- | --- |
+| `ERC_PORT` | `8480` | Porta no navegador, se a 8480 já estiver em uso |
+| `ERC_RETENTION_HOURS` | `24` | Horas até apagar do servidor os arquivos enviados e convertidos |
+| `ERC_CPUS`, `ERC_MEMORY` | `4`, `4g` | Limites do contêiner que converte |
+| `ERC_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | Nomes pelos quais o aplicativo aceita ser acessado |
 
-## Gerar um setup novo
+O aplicativo atende só o próprio computador. Ele não tem login: não o exponha à rede ou à internet.
 
-Para quem altera o código, com os [pré-requisitos](desenvolvimento.md#pré-requisitos) instalados:
+## Vinha do aplicativo desktop?
 
-```bash
-npm version patch --no-git-tag-version     # 0.1.0 → 0.1.1
-npm run setup
-```
-
-O comando informa cada etapa. A compilação é a mais longa: na primeira vez, pode passar de meia hora em
-computadores com pouca memória; nas seguintes, só o que mudou é compilado.
-
-O arquivo aparece em [`setup/`](../setup/LEIA-ME.md). Aumente a versão a cada entrega: é
-por ela que o setup reconhece uma atualização. O número fica só no `package.json`.
+A versão instalável para Windows e Linux foi descontinuada. Você pode desinstalá-la normalmente; os arquivos já
+convertidos não são afetados. Preferências, presets e histórico antigos não são importados.

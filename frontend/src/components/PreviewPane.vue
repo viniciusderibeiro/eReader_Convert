@@ -26,7 +26,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 const item = computed(() => queue.selected)
 const previewable = computed(
-  () => !!item.value && ['ready', 'done', 'skipped', 'error', 'cancelled'].includes(item.value.status),
+  () => !!item.value && ['ready', 'queued', 'converting', 'done', 'error', 'cancelled'].includes(item.value.status) && item.value.inputs.every((i) => i.id),
 )
 
 /** Tudo o que define a página mostrada; uma chave igual dispensa gerar a imagem de novo. */
@@ -34,7 +34,7 @@ const source = computed(() => {
   const it = item.value
   const profile = settings.profile
   if (!it || !profile || !previewable.value) return null
-  return { inputs: it.inputs, profile, options: settings.settings.options, password: it.password }
+  return { inputs: it.inputs.map((i) => i.id ?? ''), profile, options: settings.settings.options, password: it.password }
 })
 const sourceKey = computed(() => JSON.stringify(source.value))
 

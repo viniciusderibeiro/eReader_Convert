@@ -410,3 +410,56 @@ Os registros anteriores citam os caminhos da época. Correspondência: `core/` �
 ### Correção
 - Salvar as preferências substituía o objeto observado, o que disparava outra gravação e outra prévia,
   em laço (12 gravações em 5 s para uma mudança). Era a causa da pré-visualização piscando.
+
+## 2026-12-21 — Etapa 9 (plataforma web em contêineres)
+
+O usuário mudou a plataforma principal para web, com as tecnologias em contêineres do Docker. Respostas
+às perguntas de escopo: cada pessoa executa na própria máquina, sem servidor público nem login; o
+aplicativo desktop é removido (continua no histórico do git, até o commit `e551929`).
+
+### Decisões
+- **D-W1 — Desktop removido** (substitui D-P1 a D-P6, D-R1 e D-U9 a D-U11): Tauri, instaladores, pasta
+  `setup/` e o ponta a ponta com `tauri-driver`. O núcleo de conversão (`backend/core`) foi mantido.
+- **D-W2 — Dois contêineres.** `web` (nginx com a interface) repassa `/api` para `api` (Rust, PDFium e
+  Tesseract). Só `web` publica porta, e apenas em `127.0.0.1`. A `api` fica em rede interna, sem internet.
+- **D-W3 — API em Axum.** Reaproveita o núcleo em Rust no mesmo processo. O progresso segue em NDJSON na
+  resposta do próprio pedido de conversão, o que dispensa WebSocket. Fechar a conexão cancela o trabalho.
+- **D-W4 — Envio em fluxo.** O arquivo vai no corpo do pedido e é gravado em disco sem passar inteiro pela
+  memória. Se o servidor já o apagou, a interface o reenvia sozinha.
+- **D-W5 — Resultado por download**, individual ou em ZIP, sempre como anexo. Não há mais pasta de destino
+  nem regra de conflito: isso cabe ao navegador.
+- **D-W6 — Retenção de 24 h** para resultados (`ERC_RETENTION_HOURS`) e 1 h para ZIPs; os envios são
+  apagados ao reiniciar. Preferências e histórico ficam no volume `data`.
+- **D-W7 — Proteção contra outros sites.** Um serviço em localhost é alcançável por qualquer página aberta
+  no navegador. A API confere `Host` (contra *DNS rebinding*) e `Origin`/`Sec-Fetch-Site`. A rota de saúde
+  fica fora dessa conferência porque só informa que o servidor está de pé.
+- **D-W8 — Isolamento.** Contêineres sem root, com sistema de arquivos somente leitura, sem *capabilities*
+  e com limites de CPU e memória. Imagens fixadas por digest.
+- **D-W9 — Porta 8480.** A 8080 é muito disputada: já estava ocupada por outro projeto nesta máquina.
+- **D-W10 — Playwright** em Chromium e Firefox, no aplicativo como é entregue. O teste acessa o nginx pelo
+  nome `ereader` porque os navegadores promovem o nome `web` a HTTPS.
+- **D-W11 — `package.json` em `frontend/`** (ajusta D-R3), pois só a interface usa Node. O
+  `package-lock.json` deve ser gerado no Linux: o do Windows omite pacotes opcionais e quebra o `npm ci`.
+
+### Arquivos criados
+- `compose.yaml`, `compose.dev.yaml`, `compose.test.yaml`, `.env.example`, `.dockerignore`.
+- `backend/Dockerfile`; `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/.dockerignore`.
+- `backend/server/` (antes `backend/app/`): novos `files.rs`, `archive.rs`, `guard.rs` e `error.rs`;
+  `api.rs`, `convert.rs`, `jobs.rs`, `storage.rs` e `main.rs` adaptados, com os testes ao lado.
+- `frontend/src/composables/useDownload.ts`, `frontend/playwright.config.ts`, `frontend/e2e/app.spec.ts`.
+
+### Correções encontradas no caminho
+- Nomes longos passavam do limite de 255 bytes do Linux ao receber sufixo e extensão.
+- O título de um grupo de BMPs trazia o número da primeira página.
+- O botão "Salvar" das configurações ignorava o clique dado durante a gravação automática, e a tela
+  confirmava "Configurações salvas" mesmo quando a gravação falhava. Agora as gravações são feitas uma
+  por vez e a confirmação só aparece em caso de sucesso.
+
+### Verificação (contêineres, Docker Desktop no Windows)
+- `test-backend`: `cargo fmt`, Clippy e 155 testes, incluindo OCR real e EPUBCheck.
+- `test-frontend`: ESLint, tipos, 76 testes e build.
+- `e2e`: 6 testes em cada navegador, 12 passando.
+- `audit`: `cargo audit` e `cargo deny` sem falhas.
+- Manual: `Host` estranho recusado (403), `api` sem internet e sem root, preferências mantidas após
+  `docker compose down` e `up`, ambiente de desenvolvimento em `http://localhost:5173`.
+- **Não verificado:** Docker em um host Linux, Safari e o roteiro no aparelho Xteink (D-F1, X4 Pro).

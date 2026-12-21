@@ -44,6 +44,22 @@ describe('settings store', () => {
     vi.useRealTimers()
   })
 
+  it('writes one version at a time and does not drop a save made meanwhile', async () => {
+    const s = useSettingsStore()
+    let finish = () => {}
+    api.saveSettings.mockReset()
+    api.saveSettings.mockImplementationOnce((v) => new Promise((r) => (finish = () => r(v)))).mockImplementation(async (v) => v)
+    const first = s.save()
+    s.settings.historyLimit = 300
+    const second = s.save()
+    await Promise.resolve()
+    expect(api.saveSettings).toHaveBeenCalledTimes(1)
+    finish()
+    expect(await Promise.all([first, second])).toEqual([true, true])
+    expect(api.saveSettings).toHaveBeenCalledTimes(2)
+    expect(api.saveSettings.mock.calls[1]![0].historyLimit).toBe(300)
+  })
+
   it('switching profile keeps the target only if the device accepts it', () => {
     const s = useSettingsStore()
     s.profiles = [

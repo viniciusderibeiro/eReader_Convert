@@ -61,3 +61,10 @@ fn names_are_numbered() {
     assert_eq!(output_names("livro", 2), ["livro_001.bmp", "livro_002.bmp"]);
     assert_eq!(output_names("x", 1200)[0], "x_0001.bmp");
 }
+
+#[test]
+fn group_title_drops_the_page_number() {
+    assert_eq!(group_title("manga_001"), "manga");
+    assert_eq!(group_title("Volume 2 - 010"), "Volume 2");
+    assert_eq!(group_title("001"), "001");
+}

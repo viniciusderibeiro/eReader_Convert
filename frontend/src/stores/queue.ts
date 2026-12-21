@@ -1,43 +1,43 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, markRaw, ref } from 'vue'
 import { api } from '../lib/api'
-import { askDestination, type Destination } from '../lib/destination'
-import { basename, formatFromPath, plain, uid } from '../lib/format'
-import { i18n } from '../i18n'
-import type {
-  CommandError,
-  ConvertOptions,
-  ConvertReport,
-  DeviceProfile,
-  Format,
-  Progress,
-} from '../lib/types'
+import { formatBytes, formatFromName, naturalCompare, plain, uid, uuid } from '../lib/format'
+import type { CommandError, ConvertOptions, ConvertReport, DeviceProfile, Format, Progress } from '../lib/types'
 import { toCommandError } from '../lib/types'
 import { useSettingsStore } from './settings'
-import { useUiStore } from './ui'
 
 export type ItemStatus =
+  | 'uploading'
   | 'inspecting'
   | 'ready'
   | 'needsPassword'
   | 'queued'
   | 'converting'
   | 'done'
-  | 'skipped'
   | 'error'
   | 'cancelled'
   | 'invalid'
 
-/** Destino e opções fixados no momento em que o usuário mandou converter. */
-export interface ConvertJob extends Destination {
+/** Opções fixadas no momento em que o usuário mandou converter. */
+export interface ConvertJob {
   profile: DeviceProfile
   options: ConvertOptions
+}
+
+export interface InputFile {
+  /** Reconhece o mesmo arquivo adicionado duas vezes. */
+  key: string
+  name: string
+  size: number
+  file: File
+  /** Identificador no servidor; `null` enquanto não foi enviado. */
+  id: string | null
 }
 
 export interface QueueItem {
   id: string
   /** Um arquivo, ou vários BMPs que formam um documento (na ordem atual). */
-  inputs: string[]
+  inputs: InputFile[]
   name: string
   size: number
   format: Format | null
@@ -48,20 +48,36 @@ export interface QueueItem {
   error: CommandError | null
   report: ConvertReport | null
   job: ConvertJob | null
+  /** Conversão em andamento ou concluída, usada para cancelar e baixar. */
+  jobId: string | null
   /** Senha do PDF, apenas em memória. */
   password: string | null
 }
 
-const FINISHED: ItemStatus[] = ['done', 'skipped', 'cancelled', 'error', 'invalid']
+const FINISHED: ItemStatus[] = ['done', 'cancelled', 'error', 'invalid']
 const RUNNABLE: ItemStatus[] = ['ready', 'cancelled', 'error']
+/** Estados em que os arquivos do item estão em uso e a ordem não pode mudar. */
+const BUSY: ItemStatus[] = ['uploading', 'inspecting', 'queued', 'converting']
+/** Falhas que não dizem respeito ao conteúdo do arquivo: vale tentar de novo. */
+const TEMPORARY = ['offline', 'io', 'internal', 'not_found', 'cancelled']
+
+function toInput(file: File): InputFile {
+  return {
+    key: `${file.name}|${file.size}|${file.lastModified}`,
+    name: file.name,
+    size: file.size,
+    // Um Proxy do Vue no lugar do File seria recusado pelo navegador no envio.
+    file: markRaw(file),
+    id: null,
+  }
+}
 
 export const useQueueStore = defineStore('queue', () => {
   const items = ref<QueueItem[]>([])
   const selectedId = ref<string | null>(null)
   const running = ref(false)
   const ignored = ref(0)
-  /** Janela de destino aberta: evita abrir uma segunda. */
-  let asking = false
+  const uploads = new Map<string, AbortController>()
 
   const selected = computed(() => items.value.find((i) => i.id === selectedId.value) ?? null)
   const counts = computed(() => {
@@ -70,7 +86,7 @@ export const useQueueStore = defineStore('queue', () => {
       if (i.status === 'ready') c.ready++
       if (i.status === 'done') c.done++
       if (i.status === 'error' || i.status === 'invalid') c.error++
-      if (i.status === 'converting' || i.status === 'queued') c.active++
+      if (['uploading', 'converting', 'queued'].includes(i.status)) c.active++
     }
     return c
   })
@@ -80,89 +96,126 @@ export const useQueueStore = defineStore('queue', () => {
     return items.value.find((i) => i.id === id)
   }
 
-  function newItem(inputs: string[]): QueueItem {
-    const first = inputs[0] ?? ''
+  function newItem(inputs: InputFile[]): QueueItem {
+    const first = inputs[0]?.name ?? ''
     return {
       id: uid('item'),
       inputs,
-      name: inputs.length > 1 ? `${basename(first)} +${inputs.length - 1}` : basename(first),
-      size: 0,
-      format: formatFromPath(first),
+      name: inputs.length > 1 ? `${first} +${inputs.length - 1}` : first,
+      size: inputs.reduce((total, i) => total + i.size, 0),
+      format: formatFromName(first),
       pages: inputs.length > 1 ? inputs.length : null,
       hasText: null,
-      status: 'inspecting',
+      status: 'uploading',
       progress: null,
       error: null,
       report: null,
       job: null,
+      jobId: null,
       password: null,
     }
   }
 
-  /** Valida cada arquivo no backend (assinatura, estrutura e limites). */
+  /** Apaga do servidor os envios de itens que saíram da fila. Se falhar, o prazo de retenção resolve. */
+  function release(inputs: InputFile[]) {
+    for (const { id } of inputs) {
+      if (id) api.deleteFile(id).catch(() => {})
+    }
+  }
+
+  /** Envia os arquivos do item que ainda não estão no servidor. */
+  async function upload(item: QueueItem, signal: AbortSignal) {
+    const max = useSettingsStore().settings.limits.maxFileBytes
+    const big = item.inputs.find((i) => i.size > max)
+    if (big) {
+      const message = `${big.name}: ${formatBytes(big.size)} (máximo: ${formatBytes(max)})`
+      throw { code: 'limit_exceeded', message } satisfies CommandError
+    }
+    let sent = 0
+    for (const input of [...item.inputs]) {
+      if (!input.id) {
+        item.status = 'uploading'
+        const before = sent
+        const uploaded = await api.uploadFile(
+          input.file,
+          (n) => (item.progress = { stage: 'uploading', done: before + n, total: item.size }),
+          signal,
+        )
+        input.id = uploaded.id
+        // Removido da fila no instante em que o envio terminou.
+        if (signal.aborted) release([input])
+      }
+      sent += input.size
+    }
+    item.progress = null
+  }
+
+  /** Envia o que faltar e valida no servidor (assinatura, estrutura e limites). */
   async function inspect(item: QueueItem) {
-    item.status = 'inspecting'
+    const controller = new AbortController()
+    uploads.set(item.id, controller)
     item.error = null
     try {
-      let size = 0
+      await upload(item, controller.signal)
+      item.status = 'inspecting'
       let pages = 0
-      for (const [idx, path] of item.inputs.entries()) {
-        const info = await api.inspectFile(path, item.password)
-        size += info.size
+      for (const [idx, input] of item.inputs.entries()) {
+        let info
+        try {
+          info = await api.inspectFile(input.id ?? '', item.password)
+        } catch (e) {
+          if (toCommandError(e).code !== 'not_found') throw e
+          // O servidor apagou o envio (prazo vencido ou reinício): envia de novo.
+          input.id = null
+          await upload(item, controller.signal)
+          item.status = 'inspecting'
+          info = await api.inspectFile(input.id ?? '', item.password)
+        }
         if (idx === 0) {
           item.format = info.format
           item.hasText = info.hasText
-          if (item.inputs.length === 1) item.name = basename(path)
         }
         if (info.needsPassword) {
           item.status = 'needsPassword'
-          item.size = size
           return
         }
         pages += info.pages ?? 0
       }
-      item.size = size
       item.pages = item.inputs.length > 1 ? item.inputs.length : pages || null
       item.status = 'ready'
     } catch (e) {
       item.error = toCommandError(e)
-      item.status = item.error.code === 'wrong_password' ? 'needsPassword' : 'invalid'
+      if (item.error.code === 'wrong_password') item.status = 'needsPassword'
+      else item.status = TEMPORARY.includes(item.error.code) ? 'error' : 'invalid'
+    } finally {
+      item.progress = null
+      uploads.delete(item.id)
     }
   }
 
-  /** Adiciona caminhos. BMPs adicionados juntos formam um documento, em ordem natural. */
-  async function addPaths(paths: string[]) {
-    const seen = new Set(items.value.flatMap((i) => i.inputs))
-    const supported: string[] = []
+  /** Adiciona arquivos. BMPs adicionados juntos formam um documento, em ordem natural. */
+  async function addFiles(files: Iterable<File>) {
+    const seen = new Set(items.value.flatMap((i) => i.inputs.map((f) => f.key)))
+    const supported: InputFile[] = []
     let skipped = 0
-    for (const p of paths) {
-      if (seen.has(p)) continue
-      seen.add(p)
-      if (formatFromPath(p)) supported.push(p)
+    for (const file of files) {
+      const input = toInput(file)
+      if (seen.has(input.key)) continue
+      seen.add(input.key)
+      if (formatFromName(input.name)) supported.push(input)
       else skipped++
     }
     ignored.value = skipped
-    const bmps = supported.filter((p) => formatFromPath(p) === 'bmp')
-    const others = supported.filter((p) => formatFromPath(p) !== 'bmp')
-    const created: QueueItem[] = others.map((p) => newItem([p]))
-    if (bmps.length > 1) {
-      let ordered = bmps
-      try {
-        ordered = await api.naturalSort(bmps)
-      } catch {
-        // A interface mantém a ordem recebida se o backend não responder.
-      }
-      created.push(newItem(ordered))
-    } else if (bmps.length === 1) {
-      created.push(newItem(bmps))
-    }
+    const bmps = supported.filter((f) => formatFromName(f.name) === 'bmp')
+    const created = supported.filter((f) => !bmps.includes(f)).map((f) => newItem([f]))
+    if (bmps.length) created.push(newItem(bmps.sort((a, b) => naturalCompare(a.name, b.name))))
     items.value.push(...created)
     if (!selectedId.value && created[0]) selectedId.value = created[0].id
-    // Inspeção com concorrência limitada para não travar arquivos grandes.
-    const reactiveItems = created.map((c) => find(c.id)).filter((x): x is QueueItem => !!x)
-    const workers = Array.from({ length: Math.min(2, reactiveItems.length) }, async () => {
-      while (reactiveItems.length) {
-        const next = reactiveItems.shift()
+    // Envio e validação com concorrência limitada para não travar com arquivos grandes.
+    const waiting = created.map((c) => c.id)
+    const workers = Array.from({ length: Math.min(2, waiting.length) }, async () => {
+      for (let id = waiting.shift(); id; id = waiting.shift()) {
+        const next = find(id)
         if (next) await inspect(next)
       }
     })
@@ -180,17 +233,20 @@ export const useQueueStore = defineStore('queue', () => {
     const item = find(id)
     if (!item || item.status === 'converting') return
     items.value = items.value.filter((i) => i.id !== id)
+    uploads.get(id)?.abort()
+    release(item.inputs)
     if (selectedId.value === id) selectedId.value = items.value[0]?.id ?? null
   }
 
   function clearFinished() {
+    release(items.value.filter((i) => FINISHED.includes(i.status)).flatMap((i) => i.inputs))
     items.value = items.value.filter((i) => !FINISHED.includes(i.status))
     if (selectedId.value && !find(selectedId.value)) selectedId.value = items.value[0]?.id ?? null
   }
 
   function moveInput(id: string, index: number, delta: -1 | 1) {
     const item = find(id)
-    if (!item || item.status === 'converting') return
+    if (!item || BUSY.includes(item.status)) return
     const j = index + delta
     if (j < 0 || j >= item.inputs.length) return
     const arr = [...item.inputs]
@@ -205,7 +261,7 @@ export const useQueueStore = defineStore('queue', () => {
   /** Separa um grupo de BMPs em itens independentes. */
   function split(id: string) {
     const item = find(id)
-    if (!item || item.inputs.length < 2 || item.status === 'converting') return
+    if (!item || item.inputs.length < 2 || BUSY.includes(item.status)) return
     const idx = items.value.indexOf(item)
     const parts = item.inputs.map((p) => newItem([p]))
     items.value.splice(idx, 1, ...parts)
@@ -225,25 +281,20 @@ export const useQueueStore = defineStore('queue', () => {
     item.status = 'converting'
     item.error = null
     item.report = null
+    item.jobId = uuid()
     item.progress = { stage: 'validating', done: 0, total: 1 }
     try {
       item.report = await api.convert(
-        item.id,
+        item.jobId,
         {
-          inputs: item.inputs,
-          outputDir: job.outputDir,
-          outputStem: job.outputStem,
+          inputs: item.inputs.map((i) => i.id ?? ''),
           profile: job.profile,
           options: job.options,
-          conflict: job.conflict,
           password: item.password,
         },
-        null,
-        (e) => {
-          if (e.event === 'progress') item.progress = e.data
-        },
+        (p) => (item.progress = p),
       )
-      item.status = item.report.skipped ? 'skipped' : 'done'
+      item.status = 'done'
     } catch (e) {
       item.error = toCommandError(e)
       item.status = item.error.code === 'cancelled' ? 'cancelled' : 'error'
@@ -267,34 +318,16 @@ export const useQueueStore = defineStore('queue', () => {
     }
   }
 
-  /** Pergunta onde salvar e converte. Se o usuário cancelar a janela, nada muda. */
+  /** Coloca os itens prontos na fila, com as opções atuais, e converte. */
   async function start(ids: string[]) {
     const { settings, profile } = useSettingsStore()
-    const pending = ids.map(find).filter((i): i is QueueItem => i?.status === 'ready')
-    if (asking || !profile || !pending.length) return
-    const { t } = i18n.global
-    const fixed = { profile: plain(profile), options: plain(settings.options) }
-    let destination: Destination | null = null
-    asking = true
-    try {
-      destination = await askDestination({
-        documents: pending.map((i) => i.inputs),
-        target: fixed.options.target,
-        suggestedDir: settings.outputDir,
-        conflict: settings.conflict,
-        titles: { file: t('outputs.saveTitle'), folder: t('outputs.folderTitle') },
-      })
-    } catch (e) {
-      useUiStore().notify(toCommandError(e).message, 'error')
-    } finally {
-      asking = false
-    }
-    if (!destination) return
-    for (const { id } of pending) {
-      const live = find(id)
-      if (live?.status !== 'ready') continue
-      live.job = { ...destination, ...fixed }
-      live.status = 'queued'
+    if (!profile) return
+    const job: ConvertJob = { profile: plain(profile), options: plain(settings.options) }
+    for (const id of ids) {
+      const item = find(id)
+      if (item?.status !== 'ready') continue
+      item.job = job
+      item.status = 'queued'
     }
     await drain()
   }
@@ -314,7 +347,7 @@ export const useQueueStore = defineStore('queue', () => {
   async function cancel(id: string) {
     const item = find(id)
     if (!item) return
-    if (item.status === 'converting') await api.cancelJob(item.id)
+    if (item.status === 'converting' && item.jobId) await api.cancelJob(item.jobId)
     else if (item.status === 'queued') item.status = 'cancelled'
   }
 
@@ -323,7 +356,7 @@ export const useQueueStore = defineStore('queue', () => {
       if (i.status === 'queued') i.status = 'cancelled'
     }
     const active = items.value.find((i) => i.status === 'converting')
-    if (active) await api.cancelJob(active.id)
+    if (active?.jobId) await api.cancelJob(active.jobId)
   }
 
   function select(id: string | null) {
@@ -337,7 +370,6 @@ export const useQueueStore = defineStore('queue', () => {
     selectedId.value = items.value[next]?.id ?? null
   }
 
-
   return {
     items,
     selectedId,
@@ -346,7 +378,7 @@ export const useQueueStore = defineStore('queue', () => {
     ignored,
     counts,
     canConvert,
-    addPaths,
+    addFiles,
     unlock,
     remove,
     clearFinished,

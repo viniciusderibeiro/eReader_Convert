@@ -11,7 +11,7 @@ import type {
   Settings,
   Theme,
 } from '../lib/types'
-import { toCommandError } from '../lib/types'
+import { describeError } from '../i18n'
 
 export function defaultOptions(): ConvertOptions {
   return {
@@ -46,8 +46,6 @@ export function defaultSettings(): Settings {
   return {
     schemaVersion: 2,
     theme: 'dark',
-    outputDir: null,
-    conflict: 'rename',
     historyLimit: 200,
     profileId: 'xteink-x4-classic',
     options: defaultOptions(),
@@ -80,7 +78,6 @@ export const useSettingsStore = defineStore('settings', () => {
   const info = ref<AppInfo | null>(null)
   const loaded = ref(false)
   const loadError = ref<string | null>(null)
-  const saving = ref(false)
 
   const profile = computed<DeviceProfile | null>(
     () =>
@@ -103,7 +100,7 @@ export const useSettingsStore = defineStore('settings', () => {
       presets.value = pr
       loadError.value = null
     } catch (e) {
-      loadError.value = toCommandError(e).message
+      loadError.value = describeError(e)
     } finally {
       loaded.value = true
       applyTheme(settings.value.theme)
@@ -121,8 +118,16 @@ export const useSettingsStore = defineStore('settings', () => {
     timer = setTimeout(save, delay)
   }
 
-  async function save() {
-    saving.value = true
+  // Uma gravação por vez: em paralelo, a mais antiga poderia chegar por último e valer.
+  let writing: Promise<boolean> = Promise.resolve(true)
+  /** Grava as preferências; devolve `false` (e preenche `loadError`) em caso de falha. */
+  function save(): Promise<boolean> {
+    clearTimeout(timer)
+    writing = writing.then(write)
+    return writing
+  }
+
+  async function write(): Promise<boolean> {
     const sent = JSON.stringify(settings.value)
     try {
       const saved = await api.saveSettings(plain(settings.value))
@@ -130,10 +135,11 @@ export const useSettingsStore = defineStore('settings', () => {
       // sempre dispararia os observadores abaixo e as preferências seriam salvas em laço.
       const unchanged = JSON.stringify(settings.value) === sent
       if (unchanged && !sameJson(saved, settings.value)) settings.value = saved
+      loadError.value = null
+      return true
     } catch (e) {
-      loadError.value = toCommandError(e).message
-    } finally {
-      saving.value = false
+      loadError.value = describeError(e)
+      return false
     }
   }
 
@@ -175,7 +181,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // Mudanças de opções feitas pela interface são persistidas automaticamente.
   watch(
-    () => [settings.value.options, settings.value.profileId, settings.value.outputDir],
+    () => [settings.value.options, settings.value.profileId],
     () => loaded.value && scheduleSave(),
     { deep: true },
   )
@@ -193,7 +199,6 @@ export const useSettingsStore = defineStore('settings', () => {
     info,
     loaded,
     loadError,
-    saving,
     profile,
     options,
     allowedFormats,

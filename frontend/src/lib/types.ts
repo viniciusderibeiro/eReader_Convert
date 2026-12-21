@@ -1,4 +1,4 @@
-// Tipos espelhando a serialização (camelCase) do backend Rust.
+// Tipos espelhando a serialização (camelCase) do servidor Rust.
 
 export type Format = 'pdf' | 'xtc' | 'xtch' | 'epub' | 'txt' | 'bmp'
 export const ALL_FORMATS: Format[] = ['pdf', 'xtc', 'xtch', 'epub', 'txt', 'bmp']
@@ -9,7 +9,6 @@ export type Split = 'none' | 'two' | 'three'
 export type DitherAlgorithm = 'atkinson' | 'floydSteinberg'
 export type Depth = 'mono' | 'gray4' | 'gray8'
 export type FontFamily = 'serif' | 'sansSerif' | 'monospace'
-export type ConflictPolicy = 'rename' | 'overwrite' | 'skip'
 export type Theme = 'dark' | 'light' | 'system'
 
 export interface ImageOptions {
@@ -79,8 +78,6 @@ export interface Limits {
 export interface Settings {
   schemaVersion: number
   theme: Theme
-  outputDir: string | null
-  conflict: ConflictPolicy
   historyLimit: number
   profileId: string
   options: ConvertOptions
@@ -95,8 +92,17 @@ export interface Preset {
   options: ConvertOptions
 }
 
+/** Arquivo guardado no servidor. */
+export interface RemoteFile {
+  id: string
+  name: string
+}
+
+export interface UploadedFile extends RemoteFile {
+  size: number
+}
+
 export interface FileInfo {
-  path: string
   format: Format
   size: number
   pages: number | null
@@ -110,8 +116,8 @@ export interface Warning {
   message: string
 }
 
-export interface OutputInfo {
-  path: string
+export interface FileRef {
+  name: string
   sha256: string
   bytes: number
 }
@@ -119,15 +125,15 @@ export interface OutputInfo {
 export interface ConvertReport {
   sourceFormat: Format
   target: Format
-  sources: OutputInfo[]
-  outputs: OutputInfo[]
+  sources: FileRef[]
+  outputs: FileRef[]
   pages: number
-  skipped: boolean
   warnings: Warning[]
   elapsedMs: number
 }
 
 export type Stage =
+  | 'uploading'
   | 'validating'
   | 'reading'
   | 'layout'
@@ -141,8 +147,6 @@ export interface Progress {
   done: number
   total: number
 }
-
-export type JobEvent = { event: 'progress'; data: Progress }
 
 export interface CommandError {
   code: string
@@ -158,18 +162,19 @@ export interface PreviewResult {
   height: number
 }
 
-export type HistoryStatus = 'success' | 'error' | 'cancelled' | 'skipped'
+export type HistoryStatus = 'success' | 'error' | 'cancelled'
 
 export interface HistoryEntry {
   id: string
   date: number
-  sources: OutputInfo[]
-  outputs: OutputInfo[]
+  sources: FileRef[]
+  outputs: FileRef[]
   target: Format
   profileId: string
-  preset: string | null
   status: HistoryStatus
   error: CommandError | null
+  /** Os arquivos convertidos ainda estão no servidor. */
+  available: boolean
   pages: number
   warnings: Warning[]
   elapsedMs: number
@@ -179,7 +184,8 @@ export interface AppInfo {
   version: string
   pdfium: boolean
   ocr: boolean
-  dataDir: string
+  /** Horas até o servidor apagar envios e resultados. */
+  retentionHours: number
   formats: Format[]
 }
 

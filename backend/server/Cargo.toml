@@ -1,0 +1,33 @@
+[package]
+name = "ereader-server"
+description = "API HTTP local do eReader Convert"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+ereader-core = { path = "../core" }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
+futures-util = { version = "0.3.34", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.55", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1.19"
+tokio-util = { version = "0.7.20", features = ["io"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+uuid = { version = "1.29", features = ["serde", "v4"] }
+zip = { version = "9.9.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5.3", features = ["util"] }
+
+[lints]
+workspace = true

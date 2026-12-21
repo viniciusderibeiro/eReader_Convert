@@ -64,7 +64,7 @@ Legenda: `[ ]` Backlog · `[~]` Em andamento · `[x]` Concluído
 - [x] C47 history.json com limite
 - [x] C48 Pasta temporária privada e limpeza
 - [x] C49 Telas de Histórico e Configurações
-- [x] C50 Empacotamento (.msi/.exe, .deb, .rpm) com PDFium
+- [x] C50 Empacotamento (.msi/.exe, .deb, .rpm) com PDFium — removido em C65
 - [x] C51 Docker (Dockerfile + docker-compose) — removido em C55
 - [x] C52 CI GitHub Actions — removido em C62
 - [x] C53 README e roteiro de teste no aparelho
@@ -74,12 +74,25 @@ Legenda: `[ ]` Backlog · `[~]` Em andamento · `[x]` Concluído
 - [x] C55 Remover Docker e itens sem uso
 - [x] C56 Separar `backend`, `frontend` e `assets`; agrupar os módulos do núcleo
 - [x] C57 Arquivo irmão de teste para cada arquivo com lógica
-- [x] C58 Perguntar onde salvar a cada conversão
+- [x] C58 Perguntar onde salvar a cada conversão — substituído por C70
 - [x] C59 Abrir o arquivo convertido com um clique
 - [x] C60 README por tópicos, com páginas em `docs/`
-- [x] C61 Comando único para gerar o setup em `setup/`
+- [x] C61 Comando único para gerar o setup em `setup/` — removido em C65
 
 ## Etapa 8 — Motor de conversão e pré-visualização
 - [x] C62 Remover o CI
 - [x] C63 Corrigir a pré-visualização piscando e a troca de página
 - [x] C64 Otimizar o motor de conversão (issue #5)
+
+## Etapa 9 — Plataforma web em contêineres
+- [x] C65 Remover o aplicativo desktop (Tauri), os instaladores e o setup
+- [x] C66 API HTTP em Rust (Axum) no lugar dos comandos do Tauri
+- [x] C67 Envio em fluxo, com limite, progresso e retomada após falha
+- [x] C68 Proteção contra outros sites (Host e Origin)
+- [x] C69 Prazo de retenção e limpeza de envios e resultados
+- [x] C70 Download direto, em ZIP e pelo Histórico
+- [x] C71 Cancelar a conversão ao fechar a página
+- [x] C72 Contêineres `web` e `api` isolados, com um único comando
+- [x] C73 Desenvolvimento em contêineres com recarga automática
+- [x] C74 Testes em contêineres, com Playwright em Chromium e Firefox
+- [x] C75 Documentação da versão web

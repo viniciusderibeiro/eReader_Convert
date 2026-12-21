@@ -9,32 +9,32 @@ import HistoryView from './views/HistoryView.vue'
 import SettingsView from './views/SettingsView.vue'
 import { useSettingsStore } from './stores/settings'
 import { useQueueStore } from './stores/queue'
-import { useUiStore } from './stores/ui'
-import { pickFiles, pickFolder } from './lib/dialogs'
-import type { Format } from './lib/types'
+import { useUiStore, type View } from './stores/ui'
+import { ALL_FORMATS, type Format } from './lib/types'
 
 const { t } = useI18n()
 const settings = useSettingsStore()
 const queue = useQueueStore()
 const ui = useUiStore()
 const dragging = ref(false)
-let unlistenDrop: (() => void) | undefined
+const picker = ref<HTMLInputElement | null>(null)
+const accept = ALL_FORMATS.map((f) => `.${f}`).join(',')
 
-async function addFiles() {
-  try {
-    const paths = await pickFiles(t('import.dialogFilter'))
-    if (paths.length) {
-      ui.go('convert')
-      await queue.addPaths(paths)
-    }
-  } catch (e) {
-    ui.notify(String(e), 'error')
-  }
+function addFiles() {
+  picker.value?.click()
 }
 
-async function chooseOutput() {
-  const dir = await pickFolder()
-  if (dir) settings.settings.outputDir = dir
+function receive(files: FileList | null | undefined) {
+  if (!files?.length) return
+  ui.go('convert')
+  void queue.addFiles(Array.from(files))
+}
+
+function onPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  receive(input.files)
+  // Permite escolher o mesmo arquivo de novo depois de removê-lo da fila.
+  input.value = ''
 }
 
 const commands = computed<PaletteCommand[]>(() => [
@@ -42,10 +42,9 @@ const commands = computed<PaletteCommand[]>(() => [
   { id: 'convert', label: t('palette.commands.convertAll'), shortcut: 'Ctrl+Enter', disabled: !queue.canConvert || queue.running, run: () => queue.convertAll() },
   { id: 'cancel', label: t('palette.commands.cancelAll'), disabled: !queue.running, run: () => queue.cancelAll() },
   { id: 'clear', label: t('palette.commands.clearFinished'), run: () => queue.clearFinished() },
-  { id: 'output', label: t('palette.commands.chooseOutput'), run: chooseOutput },
-  { id: 'go-convert', label: t('palette.commands.goConvert'), shortcut: 'Ctrl+1', run: () => ui.go('convert') },
-  { id: 'go-history', label: t('palette.commands.goHistory'), shortcut: 'Ctrl+2', run: () => ui.go('history') },
-  { id: 'go-settings', label: t('palette.commands.goSettings'), shortcut: 'Ctrl+,', run: () => ui.go('settings') },
+  { id: 'go-convert', label: t('palette.commands.goConvert'), shortcut: 'Alt+1', run: () => ui.go('convert') },
+  { id: 'go-history', label: t('palette.commands.goHistory'), shortcut: 'Alt+2', run: () => ui.go('history') },
+  { id: 'go-settings', label: t('palette.commands.goSettings'), shortcut: 'Alt+3', run: () => ui.go('settings') },
   { id: 'theme-dark', label: t('palette.commands.themeDark'), run: () => settings.setTheme('dark') },
   { id: 'theme-light', label: t('palette.commands.themeLight'), run: () => settings.setTheme('light') },
   { id: 'theme-system', label: t('palette.commands.themeSystem'), run: () => settings.setTheme('system') },
@@ -56,62 +55,69 @@ const commands = computed<PaletteCommand[]>(() => [
   })),
 ])
 
+const VIEWS: View[] = ['convert', 'history', 'settings']
+
 function onKeydown(e: KeyboardEvent) {
-  const mod = e.ctrlKey || e.metaKey
-  if (!mod) return
+  // Ctrl+número troca de aba no navegador e não pode ser usado pela página. `code` ignora o
+  // caractere que Alt produz em alguns teclados.
+  const view = VIEWS[Number(/^Digit([1-3])$/.exec(e.code)?.[1]) - 1]
+  if (e.altKey && !e.ctrlKey && !e.metaKey && view) {
+    e.preventDefault()
+    ui.go(view)
+    return
+  }
+  if (!e.ctrlKey && !e.metaKey) return
   const key = e.key.toLowerCase()
-  if (key === 'p' || (e.shiftKey && key === 'p')) {
+  if (key === 'p') {
     e.preventDefault()
     ui.paletteOpen = !ui.paletteOpen
   } else if (key === 'o') {
     e.preventDefault()
-    void addFiles()
+    addFiles()
   } else if (key === 'enter') {
     e.preventDefault()
     if (queue.canConvert) void queue.convertAll()
-  } else if (key === '1') {
-    e.preventDefault()
-    ui.go('convert')
-  } else if (key === '2') {
-    e.preventDefault()
-    ui.go('history')
-  } else if (key === ',') {
-    e.preventDefault()
-    ui.go('settings')
   }
 }
 
+// Soltar um arquivo em qualquer ponto da janela; sem `preventDefault`, o navegador o abriria.
+function onDrag(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  e.preventDefault()
+  if (e.type === 'drop') receive(e.dataTransfer.files)
+  // `dragleave` também ocorre entre elementos; só sem `relatedTarget` o arquivo saiu da janela.
+  dragging.value = e.type === 'dragover' || (e.type === 'dragleave' && e.relatedTarget !== null)
+}
+
+/** Fechar a página cancela a conversão e perde a fila: o navegador pede confirmação. */
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (queue.counts.active) e.preventDefault()
+}
+
+const DRAG_EVENTS = ['dragover', 'dragleave', 'drop'] as const
+
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('beforeunload', onBeforeUnload)
+  DRAG_EVENTS.forEach((name) => window.addEventListener(name, onDrag))
   await settings.load()
-  // Arrastar e soltar nativo: o Tauri entrega apenas os caminhos dos arquivos.
-  try {
-    const { getCurrentWebview } = await import('@tauri-apps/api/webview')
-    unlistenDrop = await getCurrentWebview().onDragDropEvent((event) => {
-      const p = event.payload
-      if (p.type === 'enter' || p.type === 'over') dragging.value = true
-      else if (p.type === 'leave') dragging.value = false
-      else if (p.type === 'drop') {
-        dragging.value = false
-        ui.go('convert')
-        void queue.addPaths(p.paths)
-      }
-    })
-  } catch {
-    // Fora do Tauri (ex.: testes), não há arrastar e soltar nativo.
-  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
-  unlistenDrop?.()
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  DRAG_EVENTS.forEach((name) => window.removeEventListener(name, onDrag))
 })
 </script>
 
 <template>
   <div class="flex h-full">
+    <input ref="picker" type="file" multiple class="hidden" :accept="accept" :aria-label="t('import.choose')" @change="onPicked" />
     <Sidebar />
-    <StateMessage v-if="!settings.loaded" kind="loading" :title="t('common.loading')" />
+    <StateMessage v-if="!settings.loaded" class="flex-1" kind="loading" :title="t('common.loading')" />
+    <StateMessage v-else-if="!settings.profiles.length" class="flex-1" kind="error" :title="t('common.startError')" :hint="settings.loadError ?? undefined">
+      <button type="button" class="btn btn-primary" @click="settings.load()">{{ t('common.retry') }}</button>
+    </StateMessage>
     <template v-else>
       <ConvertView v-if="ui.view === 'convert'" :dragging="dragging" @pick="addFiles" />
       <HistoryView v-else-if="ui.view === 'history'" />

@@ -9,9 +9,9 @@ const ui = useUiStore()
 const queue = useQueueStore()
 
 const items: { view: View; icon: typeof History; label: string; shortcut: string }[] = [
-  { view: 'convert', icon: RefreshCcw, label: 'nav.convert', shortcut: 'Ctrl+1' },
-  { view: 'history', icon: History, label: 'nav.history', shortcut: 'Ctrl+2' },
-  { view: 'settings', icon: Settings, label: 'nav.settings', shortcut: 'Ctrl+,' },
+  { view: 'convert', icon: RefreshCcw, label: 'nav.convert', shortcut: 'Alt+1' },
+  { view: 'history', icon: History, label: 'nav.history', shortcut: 'Alt+2' },
+  { view: 'settings', icon: Settings, label: 'nav.settings', shortcut: 'Alt+3' },
 ]
 </script>
 

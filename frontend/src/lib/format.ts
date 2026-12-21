@@ -15,37 +15,9 @@ export function formatBytes(bytes: number, locale = 'pt-BR'): string {
   return `${v.toLocaleString(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits })} ${units[i]}`
 }
 
-/** Nome do arquivo a partir de um caminho Windows ou Linux. */
-export function basename(path: string): string {
-  const parts = path.split(/[\\/]/)
-  return parts[parts.length - 1] ?? path
-}
-
-/** Pasta de um caminho Windows ou Linux. */
-export function dirname(path: string): string {
-  const idx = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-  if (idx < 0) return path
-  const dir = path.slice(0, idx)
-  // Na raiz ("/a.pdf", "E:\\a.pdf") a barra faz parte da pasta: "E:" sozinho seria outra pasta.
-  return dir === '' || /^[A-Za-z]:$/.test(dir) ? path.slice(0, idx + 1) : dir
-}
-
-/** Nome do arquivo sem a extensão. */
-export function stem(path: string): string {
-  const name = basename(path)
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(0, dot) : name
-}
-
-/** Junta pasta e nome com o separador usado pela própria pasta. */
-export function joinPath(dir: string, name: string): string {
-  if (/[\\/]$/.test(dir)) return dir + name
-  return `${dir}${dir.includes('\\') ? '\\' : '/'}${name}`
-}
-
 /** Formato pela extensão (apenas para filtrar na interface; o backend valida o conteúdo). */
-export function formatFromPath(path: string): Format | null {
-  const ext = basename(path).split('.').pop()?.toLowerCase() ?? ''
+export function formatFromName(name: string): Format | null {
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : ''
   return (ALL_FORMATS as string[]).includes(ext) ? (ext as Format) : null
 }
 
@@ -58,6 +30,15 @@ let counter = 0
 export function uid(prefix = 'job'): string {
   counter += 1
   return `${prefix}-${Date.now().toString(36)}-${counter}`
+}
+
+/** UUID v4. `crypto.randomUUID` não existe em páginas http fora de localhost. */
+export function uuid(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
 /** Compara dois valores serializáveis, sem considerar a ordem das chaves. */

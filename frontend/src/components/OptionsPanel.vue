@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { FolderOpen, Save, TriangleAlert, Undo2 } from '@lucide/vue'
+import { Save, TriangleAlert } from '@lucide/vue'
 import Segmented from './fields/Segmented.vue'
 import RangeField from './fields/RangeField.vue'
 import ToggleField from './fields/ToggleField.vue'
@@ -9,7 +9,6 @@ import { useSettingsStore } from '../stores/settings'
 import { useQueueStore } from '../stores/queue'
 import { api } from '../lib/api'
 import { plain } from '../lib/format'
-import { pickFolder } from '../lib/dialogs'
 import { PAGED_FORMATS, type Depth, type DitherAlgorithm, type FontFamily, type Format, type Orientation, type Split, type Warning } from '../lib/types'
 
 const settings = useSettingsStore()
@@ -92,11 +91,6 @@ async function savePreset() {
 function applyPreset() {
   const p = settings.presets.find((x) => x.id === presetId.value)
   if (p) settings.applyPreset(p)
-}
-
-async function chooseOutput() {
-  const dir = await pickFolder()
-  if (dir) settings.settings.outputDir = dir
 }
 </script>
 
@@ -182,18 +176,6 @@ async function chooseOutput() {
         <div v-if="show.ocr" class="flex flex-col gap-2">
           <ToggleField v-model="opts.ocr.enabled" :label="t('options.ocr')" />
           <p v-if="settings.info && !settings.info.ocr" class="text-[12px] text-warning">{{ t('options.ocrUnavailable') }}</p>
-        </div>
-
-        <!-- Destino -->
-        <div class="flex flex-col gap-1">
-          <span class="field-label">{{ t('options.output') }}</span>
-          <div class="flex items-center gap-1.5">
-            <span class="min-w-0 flex-1 truncate text-[12px] text-fg" :title="settings.settings.outputDir ?? ''">
-              {{ settings.settings.outputDir ?? t('options.sameFolder') }}
-            </span>
-            <button type="button" class="icon-btn" :aria-label="t('options.chooseFolder')" :title="t('options.chooseFolder')" @click="chooseOutput"><FolderOpen :size="15" /></button>
-            <button v-if="settings.settings.outputDir" type="button" class="icon-btn" :aria-label="t('options.sameFolder')" :title="t('options.sameFolder')" @click="settings.settings.outputDir = null"><Undo2 :size="15" /></button>
-          </div>
         </div>
 
         <!-- Avisos -->

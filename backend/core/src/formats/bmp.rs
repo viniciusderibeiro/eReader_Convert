@@ -77,22 +77,28 @@ impl BmpSource {
     }
 }
 
+/// Título de um grupo de imagens numeradas: o nome da primeira sem o número ("manga_001" → "manga").
+fn group_title(stem: &str) -> &str {
+    let base = stem
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_end_matches([' ', '_', '-', '.', '(']);
+    if base.is_empty() { stem } else { base }
+}
+
 impl PagedSource for BmpSource {
     fn page_count(&self) -> usize {
         self.paths.len()
     }
 
     fn metadata(&self) -> Metadata {
-        let title = if self.paths.len() == 1 {
-            self.paths[0]
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-        } else {
-            self.paths[0]
-                .parent()
-                .and_then(|p| p.file_name())
-                .map(|s| s.to_string_lossy().into_owned())
-        };
+        let title = self.paths[0].file_stem().map(|s| {
+            let stem = s.to_string_lossy();
+            if self.paths.len() == 1 {
+                stem.into_owned()
+            } else {
+                group_title(&stem).to_string()
+            }
+        });
         Metadata {
             title,
             ..Default::default()

@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { FolderOpen, Trash2, Undo2 } from '@lucide/vue'
+import { Trash2 } from '@lucide/vue'
 import Segmented from '../components/fields/Segmented.vue'
 import StateMessage from '../components/StateMessage.vue'
 import { useSettingsStore } from '../stores/settings'
 import { useUiStore } from '../stores/ui'
-import { pickFolder } from '../lib/dialogs'
-import type { ConflictPolicy, Theme } from '../lib/types'
+import type { Theme } from '../lib/types'
 
 const store = useSettingsStore()
 const ui = useUiStore()
@@ -16,7 +15,6 @@ const s = computed(() => store.settings)
 
 const themeModel = computed({ get: () => s.value.theme, set: (v: Theme) => store.setTheme(v) })
 const themeOptions = computed(() => (['dark', 'light', 'system'] as Theme[]).map((v) => ({ value: v, label: t(`settings.themes.${v}`) })))
-const conflictOptions = computed(() => (['rename', 'overwrite', 'skip'] as ConflictPolicy[]).map((v) => ({ value: v, label: t(`settings.conflicts.${v}`) })))
 
 const MB = 1024 * 1024
 const maxFileMb = computed({
@@ -24,17 +22,12 @@ const maxFileMb = computed({
   set: (v: number) => (s.value.limits.maxFileBytes = Math.max(1, Math.round(v)) * MB),
 })
 
-async function chooseOutput() {
-  const dir = await pickFolder()
-  if (dir) s.value.outputDir = dir
-}
-
 async function save() {
   s.value.historyLimit = Math.min(2000, Math.max(50, Math.round(s.value.historyLimit || 200)))
   s.value.limits.maxPages = Math.max(1, Math.round(s.value.limits.maxPages || 5000))
   s.value.limits.maxSeconds = Math.max(0, Math.round(s.value.limits.maxSeconds || 0))
-  await store.save()
-  ui.notify(t('settings.saved'), 'success')
+  // Em caso de falha, o motivo aparece no topo da tela.
+  if (await store.save()) ui.notify(t('settings.saved'), 'success')
 }
 </script>
 
@@ -42,7 +35,7 @@ async function save() {
   <main class="flex min-w-0 flex-1 flex-col">
     <header class="flex h-10 shrink-0 items-center border-b border-line px-4">
       <h1 class="section-title flex-1">{{ t('settings.title') }}</h1>
-      <button type="button" class="btn btn-primary" :disabled="store.saving" @click="save">{{ t('common.save') }}</button>
+      <button type="button" class="btn btn-primary" @click="save">{{ t('common.save') }}</button>
     </header>
     <StateMessage v-if="!store.loaded" kind="loading" :title="t('common.loading')" />
     <div v-else class="min-h-0 flex-1 overflow-auto">
@@ -52,19 +45,6 @@ async function save() {
         <section class="flex flex-col gap-3">
           <h2 class="section-title">{{ t('settings.appearance') }}</h2>
           <Segmented v-model="themeModel" :options="themeOptions" :label="t('settings.theme')" />
-        </section>
-
-        <section class="flex flex-col gap-3">
-          <h2 class="section-title">{{ t('settings.files') }}</h2>
-          <div class="flex flex-col gap-1">
-            <span class="field-label">{{ t('settings.outputDir') }}</span>
-            <div class="flex items-center gap-2">
-              <span class="input flex items-center truncate">{{ s.outputDir ?? t('options.sameFolder') }}</span>
-              <button type="button" class="btn" @click="chooseOutput"><FolderOpen :size="14" /> {{ t('options.chooseFolder') }}</button>
-              <button v-if="s.outputDir" type="button" class="icon-btn" :aria-label="t('options.sameFolder')" @click="s.outputDir = null"><Undo2 :size="14" /></button>
-            </div>
-          </div>
-          <Segmented v-model="s.conflict" :options="conflictOptions" :label="t('settings.conflict')" />
         </section>
 
         <section class="flex flex-col gap-3">
@@ -105,7 +85,7 @@ async function save() {
             <dd :class="store.info.pdfium ? 'text-success' : 'text-danger'">{{ store.info.pdfium ? t('settings.available') : t('settings.unavailable') }}</dd>
             <dt class="text-muted">{{ t('settings.tesseract') }}</dt>
             <dd :class="store.info.ocr ? 'text-success' : 'text-warning'">{{ store.info.ocr ? t('settings.available') : t('settings.unavailable') }}</dd>
-            <dt class="text-muted">{{ t('settings.dataDir') }}</dt><dd class="truncate font-mono text-[12px]" :title="store.info.dataDir">{{ store.info.dataDir }}</dd>
+            <dt class="text-muted">{{ t('settings.retention') }}</dt><dd>{{ t('settings.retentionValue', { hours: store.info.retentionHours }) }}</dd>
           </dl>
         </section>
       </div>

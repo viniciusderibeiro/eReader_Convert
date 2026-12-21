@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const openOutput = vi.fn<(path: string) => Promise<boolean>>(async () => true)
-vi.mock('../lib/api', () => ({ api: { openOutput: (p: string) => openOutput(p) } }))
+const download = vi.hoisted(() => ({ downloadFile: vi.fn(), downloadArchive: vi.fn() }))
+vi.mock('../composables/useDownload', () => ({ useDownload: () => download }))
 
 import QueueRow from './QueueRow.vue'
 import { freshPinia, mountApp, queueItem, report } from '../test/helpers'
@@ -9,17 +9,32 @@ import { freshPinia, mountApp, queueItem, report } from '../test/helpers'
 describe('QueueRow', () => {
   beforeEach(freshPinia)
 
-  it('opens the converted file without selecting the row', async () => {
-    const item = queueItem({ status: 'done', report: report('/s/livro.xtch') })
+  it('downloads the converted file without selecting the row', async () => {
+    const item = queueItem({ status: 'done', jobId: 'j1', report: report('livro.xtch') })
     const w = mountApp(QueueRow, { item, selected: false })
-    await w.get('[aria-label="Abrir livro.xtch"]').trigger('click')
-    expect(openOutput).toHaveBeenCalledWith('/s/livro.xtch')
+    await w.get('[aria-label="Baixar livro.xtch"]').trigger('click')
+    expect(download.downloadFile).toHaveBeenCalledWith('j1', 'livro.xtch')
     expect(w.emitted('select')).toBeUndefined()
+  })
+
+  it('downloads many files as one archive', async () => {
+    const item = queueItem({ status: 'done', jobId: 'j1', report: report('p1.bmp', 'p2.bmp') })
+    const w = mountApp(QueueRow, { item, selected: false })
+    expect(w.text()).toContain('2 arquivos')
+    await w.get('[aria-label="Baixar ZIP"]').trigger('click')
+    expect(download.downloadArchive).toHaveBeenCalledWith(['j1'])
+  })
+
+  it('shows the upload percentage', () => {
+    const item = queueItem({ status: 'uploading', progress: { stage: 'uploading', done: 512, total: 1024 } })
+    const w = mountApp(QueueRow, { item, selected: false })
+    expect(w.text()).toContain('Enviando 50%')
+    expect(w.find('[aria-label="Remover"]').exists()).toBe(true)
   })
 
   it('has no link before the conversion ends', () => {
     const w = mountApp(QueueRow, { item: queueItem(), selected: false })
-    expect(w.find('[aria-label^="Abrir"]').exists()).toBe(false)
+    expect(w.find('[aria-label^="Baixar"]').exists()).toBe(false)
     expect(w.text()).toContain('PDF · 1,0 KB · 3 páginas')
   })
 

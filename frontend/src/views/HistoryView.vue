@@ -5,13 +5,13 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Trash2 } from '@lucide/vue'
 import StateMessage from '../components/StateMessage.vue'
 import { useHistoryStore } from '../stores/history'
-import { basename, formatBytes } from '../lib/format'
+import { formatBytes } from '../lib/format'
 import { errorMessage } from '../i18n'
-import { useOutputFile } from '../composables/useOutputFile'
+import { useDownload } from '../composables/useDownload'
 
 const history = useHistoryStore()
 const { t } = useI18n()
-const { openFile, showInFolder } = useOutputFile()
+const { downloadFile, downloadArchive } = useDownload()
 const scroller = ref<HTMLElement | null>(null)
 const confirming = ref(false)
 
@@ -31,7 +31,6 @@ const statusClass: Record<string, string> = {
   success: 'text-success',
   error: 'text-danger',
   cancelled: 'text-faint',
-  skipped: 'text-faint',
 }
 
 async function clear() {
@@ -55,7 +54,7 @@ async function clear() {
       </button>
     </header>
     <StateMessage v-if="history.loading && !history.entries.length" kind="loading" :title="t('common.loading')" />
-    <StateMessage v-else-if="history.error" kind="error" :title="errorMessage('internal')" :hint="history.error" />
+    <StateMessage v-else-if="history.error" kind="error" :title="t('history.loadError')" :hint="history.error" />
     <StateMessage v-else-if="!history.filtered.length" :title="t('history.empty')" :hint="t('history.emptyHint')" />
     <div v-else ref="scroller" class="min-h-0 flex-1 overflow-auto px-4 py-2">
       <ul class="relative w-full" :style="{ height: `${virtualizer.getTotalSize()}px` }">
@@ -68,8 +67,8 @@ async function clear() {
           <article v-if="history.filtered[row.index]" class="flex h-[72px] flex-col justify-center gap-0.5 rounded-md px-3 hover:bg-hover">
             <template v-for="e in [history.filtered[row.index]!]" :key="e.id">
               <div class="flex items-center gap-2">
-                <span class="truncate font-medium text-fg" :title="e.sources.map((s) => s.path).join('\n')">
-                  {{ e.sources.map((s) => basename(s.path)).join(', ') }}
+                <span class="truncate font-medium text-fg" :title="e.sources.map((s) => s.name).join('\n')">
+                  {{ e.sources.map((s) => s.name).join(', ') }}
                 </span>
                 <span class="shrink-0 text-faint">→ {{ e.target.toUpperCase() }}</span>
                 <span class="flex-1" />
@@ -78,28 +77,31 @@ async function clear() {
               </div>
               <div class="truncate text-[12px] text-muted">
                 <template v-if="e.outputs.length">
+                  <span v-if="!e.available" class="text-faint">
+                    {{ e.outputs.length === 1 ? e.outputs[0]!.name : t('outputs.files', e.outputs.length) }} ({{ t('history.expired') }})
+                  </span>
                   <button
-                    v-if="e.outputs.length === 1"
+                    v-else-if="e.outputs.length === 1"
                     type="button"
                     class="cursor-pointer text-accent hover:underline"
-                    :title="e.outputs[0]!.path"
-                    :aria-label="t('outputs.open', { name: basename(e.outputs[0]!.path) })"
-                    @click="openFile(e.outputs[0]!.path)"
-                  >{{ basename(e.outputs[0]!.path) }}</button>
+                    :title="e.outputs[0]!.name"
+                    :aria-label="t('outputs.download', { name: e.outputs[0]!.name })"
+                    @click="downloadFile(e.id, e.outputs[0]!.name)"
+                  >{{ e.outputs[0]!.name }}</button>
                   <button
                     v-else
                     type="button"
                     class="cursor-pointer text-accent hover:underline"
-                    :title="t('outputs.showInFolder')"
-                    @click="showInFolder(e.outputs[0]!.path)"
-                  >{{ e.outputs.length }} arquivos</button>
+                    :title="t('outputs.downloadZip')"
+                    @click="downloadArchive([e.id])"
+                  >{{ t('outputs.files', e.outputs.length) }}</button>
                   · {{ formatBytes(e.outputs.reduce((s, o) => s + o.bytes, 0)) }}
                   · {{ t('common.pages', e.pages) }}
                   · {{ t('history.elapsed', { s: (e.elapsedMs / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) }) }}
                 </template>
                 <template v-else-if="e.error">{{ errorMessage(e.error.code) }} {{ e.error.message }}</template>
               </div>
-              <div v-if="e.outputs[0]" class="truncate font-mono text-[11px] text-faint" :title="e.outputs.map((o) => `${basename(o.path)}  ${o.sha256}`).join('\n')">
+              <div v-if="e.outputs[0]" class="truncate font-mono text-[11px] text-faint" :title="e.outputs.map((o) => `${o.name}  ${o.sha256}`).join('\n')">
                 {{ t('history.hash') }} {{ e.outputs[0].sha256 }}
               </div>
             </template>

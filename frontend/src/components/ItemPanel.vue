@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowDown, ArrowUp, Copy, ExternalLink, FolderOpen, Lock, Ungroup } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Copy, Download, FileArchive, Lock, Ungroup } from '@lucide/vue'
 import type { QueueItem } from '../stores/queue'
 import { useQueueStore } from '../stores/queue'
 import { errorMessage } from '../i18n'
-import { basename, formatBytes } from '../lib/format'
-import { useOutputFile } from '../composables/useOutputFile'
+import { formatBytes } from '../lib/format'
+import { useDownload } from '../composables/useDownload'
 
 const props = defineProps<{ item: QueueItem }>()
 const queue = useQueueStore()
-const { openFile, showInFolder } = useOutputFile()
+const { downloadFile, downloadArchive } = useDownload()
 const { t } = useI18n()
 const password = ref('')
 const copied = ref<string | null>(null)
@@ -66,9 +66,9 @@ async function copy(text: string) {
         </button>
       </div>
       <ol class="max-h-36 overflow-auto rounded-md bg-surface py-1">
-        <li v-for="(p, i) in item.inputs" :key="p" class="group flex h-7 items-center gap-2 px-2 hover:bg-hover">
+        <li v-for="(f, i) in item.inputs" :key="f.key" class="group flex h-7 items-center gap-2 px-2 hover:bg-hover">
           <span class="w-6 text-right tabular-nums text-faint">{{ i + 1 }}</span>
-          <span class="flex-1 truncate" :title="p">{{ basename(p) }}</span>
+          <span class="flex-1 truncate" :title="f.name">{{ f.name }}</span>
           <button type="button" class="icon-btn size-6" :aria-label="t('queue.moveUp')" :disabled="i === 0" @click="queue.moveInput(item.id, i, -1)"><ArrowUp :size="13" /></button>
           <button type="button" class="icon-btn size-6" :aria-label="t('queue.moveDown')" :disabled="i === item.inputs.length - 1" @click="queue.moveInput(item.id, i, 1)"><ArrowDown :size="13" /></button>
         </li>
@@ -77,24 +77,26 @@ async function copy(text: string) {
 
     <!-- Resultado -->
     <div v-if="item.report && item.report.outputs.length" class="flex flex-col gap-1">
-      <span class="section-title">{{ t('history.outputs') }}</span>
+      <div class="flex items-center justify-between">
+        <span class="section-title">{{ t('history.outputs') }}</span>
+        <button v-if="item.jobId && item.report.outputs.length > 1" type="button" class="btn btn-ghost h-6" @click="downloadArchive([item.jobId])">
+          <FileArchive :size="14" /> {{ t('outputs.downloadZip') }}
+        </button>
+      </div>
       <ul class="flex flex-col gap-1">
-        <li v-for="o in item.report.outputs.slice(0, 5)" :key="o.path" class="rounded-md bg-surface px-2 py-1.5">
+        <li v-for="o in item.report.outputs.slice(0, 5)" :key="o.name" class="rounded-md bg-surface px-2 py-1.5">
           <div class="flex items-center justify-between gap-2">
             <button
               type="button"
               class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left text-accent hover:underline"
-              :title="o.path"
-              :aria-label="t('outputs.open', { name: basename(o.path) })"
-              @click="openFile(o.path)"
+              :title="o.name"
+              :aria-label="t('outputs.download', { name: o.name })"
+              @click="downloadFile(item.jobId ?? '', o.name)"
             >
-              <span class="truncate">{{ basename(o.path) }}</span>
-              <ExternalLink :size="13" class="shrink-0" aria-hidden="true" />
+              <span class="truncate">{{ o.name }}</span>
+              <Download :size="13" class="shrink-0" aria-hidden="true" />
             </button>
             <span class="shrink-0 text-[12px] text-faint">{{ formatBytes(o.bytes) }}</span>
-            <button type="button" class="icon-btn size-6" :aria-label="t('outputs.showInFolder')" :title="t('outputs.showInFolder')" @click="showInFolder(o.path)">
-              <FolderOpen :size="13" />
-            </button>
           </div>
           <button type="button" class="flex w-full items-center gap-1 text-left font-mono text-[11px] text-faint hover:text-muted" :title="t('common.copy')" @click="copy(o.sha256)">
             <Copy :size="11" class="shrink-0" />

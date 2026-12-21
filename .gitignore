@@ -3,13 +3,17 @@
 # Node
 node_modules/
 /frontend/dist/
+/frontend/test-results/
+# Ajustes locais dos contêineres (modelo em .env.example)
+.env
 # Dependências baixadas pelos scripts (PDFium, EPUBCheck)
 /vendor/
-# Arquivos de setup gerados por "npm run setup"
-/setup/*
-!/setup/LEIA-ME.md
-# Gerados pelo Tauri
-/backend/app/gen/
+# Sobras de versões antigas do projeto, que podem ser apagadas
+/target/
+/dist/
+/dist-packages/
+/fuzz/
+/src-tauri/
 # Editores e sistema
 .DS_Store
 Thumbs.db

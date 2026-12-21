@@ -1,0 +1,10 @@
+# Só o código entra no contexto; dependências e compilação ficam nos contêineres.
+**
+!assets
+!backend
+!frontend
+!scripts
+**/target
+**/node_modules
+**/dist
+**/test-results

@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { i18n } from '../i18n'
 import type { ConvertReport, DeviceProfile, FileInfo, HistoryEntry } from '../lib/types'
-import type { QueueItem } from '../stores/queue'
+import type { InputFile, QueueItem } from '../stores/queue'
 
 /** Monta um componente com Pinia nova e os textos em português. */
 export function mountApp(component: Component, props: Record<string, unknown> = {}) {
@@ -33,14 +33,18 @@ export const profile: DeviceProfile = {
   confirmed: true,
 }
 
-export function report(...paths: string[]): ConvertReport {
+/** Arquivo já enviado ao servidor. */
+export function inputFile(name: string, id: string | null = `id-${name}`): InputFile {
+  return { key: name, name, size: 1024, file: new File(['x'], name), id }
+}
+
+export function report(...names: string[]): ConvertReport {
   return {
     sourceFormat: 'pdf',
     target: 'xtch',
     sources: [],
-    outputs: paths.map((path) => ({ path, sha256: 'abc123', bytes: 2048 })),
+    outputs: names.map((name) => ({ name, sha256: 'abc123', bytes: 2048 })),
     pages: 3,
-    skipped: false,
     warnings: [],
     elapsedMs: 1500,
   }
@@ -49,7 +53,7 @@ export function report(...paths: string[]): ConvertReport {
 export function queueItem(extra: Partial<QueueItem> = {}): QueueItem {
   return {
     id: 'item-1',
-    inputs: ['/a/livro.pdf'],
+    inputs: [inputFile('livro.pdf')],
     name: 'livro.pdf',
     size: 1024,
     format: 'pdf',
@@ -60,26 +64,27 @@ export function queueItem(extra: Partial<QueueItem> = {}): QueueItem {
     error: null,
     report: null,
     job: null,
+    jobId: null,
     password: null,
     ...extra,
   }
 }
 
-export function fileInfo(path: string, extra: Partial<FileInfo> = {}): FileInfo {
-  return { path, format: 'pdf', size: 1000, pages: 3, title: null, needsPassword: false, hasText: true, ...extra }
+export function fileInfo(extra: Partial<FileInfo> = {}): FileInfo {
+  return { format: 'pdf', size: 1000, pages: 3, title: null, needsPassword: false, hasText: true, ...extra }
 }
 
 export function historyEntry(extra: Partial<HistoryEntry> = {}): HistoryEntry {
   return {
     id: 'h1',
     date: 0,
-    sources: [{ path: '/a/livro.pdf', sha256: 's', bytes: 1 }],
-    outputs: [{ path: '/b/livro.xtch', sha256: 'abc123', bytes: 2048 }],
+    sources: [{ name: 'livro.pdf', sha256: 's', bytes: 1 }],
+    outputs: [{ name: 'livro.xtch', sha256: 'abc123', bytes: 2048 }],
     target: 'xtch',
     profileId: 'xteink-x4-classic',
-    preset: null,
     status: 'success',
     error: null,
+    available: true,
     pages: 3,
     warnings: [],
     elapsedMs: 1500,

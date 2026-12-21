@@ -4,30 +4,29 @@
 
 ## Converter um arquivo
 
-1. **Adicione os arquivos.** Arraste para a janela ou use **Selecionar arquivos** (`Ctrl+O`).
+Com o aplicativo [em execução](instalacao.md), abra http://localhost:8480.
+
+1. **Adicione os arquivos.** Arraste para a página ou use **Selecionar arquivos** (`Ctrl+O`).
 2. **Escolha o aparelho e o formato de saída** no painel à direita. Só aparecem as opções que valem
    para a conversão escolhida.
 3. **Confira a pré-visualização**, que mostra a página original ao lado da simulação e-ink.
 4. **Clique em Converter tudo** (`Ctrl+Enter`).
-5. **Diga onde salvar:**
-   - com **um** arquivo, escolha a pasta e o nome;
-   - com **vários**, escolha uma pasta para todos; cada um mantém o nome do original.
+5. **Baixe o resultado.** Clique no nome do arquivo convertido ou em **Baixar tudo**. Vários arquivos vêm
+   juntos em um ZIP.
 
-Fechar a janela de salvar cancela o pedido: nada é convertido e os arquivos continuam na fila.
-O arquivo original nunca é alterado.
+O navegador salva na pasta de downloads. Para escolher o local a cada vez, ative "perguntar onde salvar"
+nas configurações dele. O arquivo original nunca é alterado.
 
-## Abrir o arquivo convertido
+> Mantenha a página aberta durante a conversão: fechá-la cancela o que estiver em andamento. A fila também se
+> perde ao recarregar a página, mas o que já foi convertido continua no **Histórico**.
 
-Ao terminar, o nome do arquivo convertido vira um link, na fila e nos detalhes do item.
+## Baixar de novo
 
-- **Clique no nome** para abrir no programa padrão do computador.
-- **Clique na pasta** ao lado, nos detalhes do item, para ver onde ele está.
+Os arquivos convertidos ficam guardados por 24 horas e podem ser baixados pela tela **Histórico**. Depois disso,
+só o registro permanece. Para mudar o prazo, veja [Ajustar](instalacao.md#ajustar).
 
-As conversões antigas também podem ser abertas pela tela **Histórico**.
-
-> XTC e XTCH são formatos do leitor Xteink e normalmente não têm programa no computador. Nesse caso,
-> o Windows pode perguntar qual programa usar, ou o aplicativo mostra o arquivo na pasta. Copie-o
-> para o cartão SD do aparelho.
+XTC e XTCH são formatos do leitor Xteink e normalmente não abrem no computador. Copie-os para o cartão SD do
+aparelho.
 
 ## Deixar PDFs legíveis na tela pequena
 
@@ -50,20 +49,18 @@ realçados de novo, porque já estão prontos para a tela.
 - **Vários BMPs** adicionados juntos formam um documento. Reordene as páginas nos detalhes do item ou
   use **Separar BMPs** para convertê-los um a um.
 - **PDF com senha:** digite a senha nos detalhes do item. Ela não é armazenada.
-- **PDF escaneado para TXT ou EPUB:** o texto é reconhecido por OCR e pode conter erros. É preciso ter
-  o [Tesseract](desenvolvimento.md#tesseract-ocr) instalado.
+- **PDF escaneado para TXT ou EPUB:** o texto é reconhecido por OCR, em português e inglês, e pode
+  conter erros.
 - **Combinações frequentes:** salve as opções atuais como **preset** e aplique-as depois.
 
 ## Configurações úteis
 
 | Opção | Efeito |
 | --- | --- |
-| Pasta sugerida ao salvar | Pasta em que a janela de salvar abre; o padrão é a do original |
-| Se o arquivo já existir | Renomear com "(2)", substituir ou pular |
+| Tema | Escuro, claro ou o do sistema |
 | Limites de segurança | Tamanho, páginas e tempo máximos por arquivo |
-
-Se você confirmar a substituição na própria janela de salvar, ela vale para aquele arquivo, seja qual
-for a regra acima.
+| Itens guardados | Tamanho do histórico |
+| Limpar histórico (na tela Histórico) | Apaga os registros e também os arquivos convertidos |
 
 ## Atalhos
 
@@ -72,15 +69,16 @@ for a regra acima.
 | `Ctrl+O` | Adicionar arquivos |
 | `Ctrl+Enter` | Converter tudo |
 | `Ctrl+P` | Paleta de comandos |
-| `Ctrl+1`, `Ctrl+2`, `Ctrl+,` | Conversão, Histórico, Configurações |
+| `Alt+1`, `Alt+2`, `Alt+3` | Conversão, Histórico, Configurações |
 | `↑` `↓`, `Delete` | Navegar na fila, remover o item |
 
 ## Problemas comuns
 
 | Mensagem | O que fazer |
 | --- | --- |
-| Biblioteca PDFium não encontrada | Reinstale o aplicativo ou, em desenvolvimento, baixe o [PDFium](desenvolvimento.md#pdfium) |
-| OCR indisponível | Instale o [Tesseract](desenvolvimento.md#tesseract-ocr) |
-| Arquivo ou pasta não encontrado | O arquivo foi movido ou apagado depois da conversão |
+| Sem conexão com o servidor | Confira se o Docker está aberto e execute `docker compose up -d` |
+| O arquivo não está mais no servidor | O prazo venceu ou o servidor reiniciou; **Tentar de novo** reenvia o arquivo |
+| O arquivo convertido já foi apagado | Converta de novo |
+| Endereço ou origem não autorizados | Acesse por `localhost` ou inclua o nome em [`ERC_ALLOWED_HOSTS`](instalacao.md#ajustar) |
 | A extensão não corresponde ao conteúdo | O arquivo foi renomeado para outro tipo; use o original |
 | O arquivo é protegido por DRM | Não é possível convertê-lo |

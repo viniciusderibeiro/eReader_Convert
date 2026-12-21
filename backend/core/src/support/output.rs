@@ -28,6 +28,8 @@ pub enum ConflictPolicy {
 }
 
 const MAX_STEM_CHARS: usize = 150;
+/// O Linux limita nomes a 255 bytes; a folga cobre extensão, numeração e o sufixo do temporário.
+const MAX_STEM_BYTES: usize = 190;
 const WINDOWS_RESERVED: [&str; 22] = [
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
@@ -48,8 +50,15 @@ pub fn sanitize_stem(name: &str) -> String {
     while s.starts_with('.') {
         s.remove(0);
     }
-    if s.chars().count() > MAX_STEM_CHARS {
-        s = s.chars().take(MAX_STEM_CHARS).collect();
+    let end = s
+        .char_indices()
+        .take(MAX_STEM_CHARS)
+        .map(|(i, c)| i + c.len_utf8())
+        .take_while(|end| *end <= MAX_STEM_BYTES)
+        .last()
+        .unwrap_or(0);
+    if end < s.len() {
+        s.truncate(end);
         s = s.trim_end_matches(['.', ' ']).to_string();
     }
     let upper_base = s.split('.').next().unwrap_or_default().to_ascii_uppercase();

@@ -20,4 +20,14 @@ describe('SettingsView', () => {
     await vi.waitFor(() => expect(useUiStore().toast?.text).toBe('Configurações salvas'))
     expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ historyLimit: 2000 }))
   })
+
+  it('shows the reason instead of a confirmation when saving fails', async () => {
+    const store = useSettingsStore()
+    store.loaded = true
+    const w = mountApp(SettingsView)
+    saveSettings.mockRejectedValueOnce({ code: 'io', message: 'disco cheio' })
+    await w.findAll('button').find((b) => b.text() === 'Salvar')!.trigger('click')
+    await vi.waitFor(() => expect(w.find('[role="alert"]').exists()).toBe(true))
+    expect(useUiStore().toast).toBeNull()
+  })
 })
