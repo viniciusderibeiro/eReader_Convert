@@ -301,6 +301,7 @@ fn split_pages_multiply_screens_and_keep_order_and_text() {
 
     let mut req = request(vec![src.clone()], Format::Xtc, dir.path());
     req.options.image.split = Split::Three;
+    req.options.pdf_layout = ereader_core::options::PdfLayout::Page;
     let report = run(&req).unwrap();
     assert_eq!(report.pages, 6);
     let mut r = XtcReader::open(&report.outputs[0].path, &Limits::default()).unwrap();
@@ -337,6 +338,7 @@ fn split_respects_the_page_limit() {
     text_pdf(&src, 2);
     let mut req = request(vec![src], Format::Xtc, dir.path());
     req.options.image.split = Split::Three;
+    req.options.pdf_layout = ereader_core::options::PdfLayout::Page;
     req.limits.max_pages = 5;
     assert_eq!(run(&req).unwrap_err().code(), "limit_exceeded");
 }

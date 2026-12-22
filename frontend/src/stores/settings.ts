@@ -34,9 +34,10 @@ export function defaultOptions(): ConvertOptions {
       fontSize: 9,
       marginMm: 3,
       lineHeight: 1.3,
-      justify: true,
+      align: 'original',
       hyphenate: true,
     },
+    pdfLayout: 'reflow',
     ocr: { enabled: true, languages: 'por+eng' },
     includeChapters: true,
   }

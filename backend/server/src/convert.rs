@@ -7,7 +7,8 @@ use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
-use ereader_core::model::{Content, PagedSource};
+use ereader_core::layout;
+use ereader_core::model::{Content, FlowDocument, PagedSource};
 use ereader_core::output::ConflictPolicy;
 use ereader_core::pipeline::{self, ConvertReport, ConvertRequest, ScreenPlan, Warning};
 use ereader_core::profile::DeviceProfile;
@@ -118,14 +119,37 @@ pub struct PreviewRequest {
     password: Option<String>,
 }
 
-/// Texto já diagramado do último EPUB ou TXT pré-visualizado: diagramar o livro inteiro a cada
-/// página seria lento.
+/// Texto já diagramado do último EPUB, TXT ou PDF refluído pré-visualizado: diagramar o livro
+/// inteiro a cada página seria lento.
 #[derive(Default)]
-pub struct PreviewCache(Mutex<Option<(String, Box<dyn PagedSource>)>>);
+pub struct PreviewCache(Mutex<Cached>);
 
-/// Identifica a diagramação: arquivos (um envio nunca muda), aparelho e opções de texto.
+#[derive(Default)]
+struct Cached {
+    laid_out: Option<(String, Box<dyn PagedSource>)>,
+    /// Livro já extraído: mudar fonte ou tamanho só refaz a diagramação. Ler de novo um PDF
+    /// digitalizado levaria dezenas de segundos.
+    document: Option<(String, FlowDocument)>,
+}
+
+/// Identifica o documento extraído, que não depende das opções de texto.
+fn document_key(request: &PreviewRequest) -> Option<String> {
+    let o = &request.options;
+    serde_json::to_string(&(&request.inputs, o.pdf_layout, o.target.is_paged())).ok()
+}
+
+/// Identifica a diagramação: arquivos (um envio nunca muda), aparelho, opções de texto e modo do
+/// PDF. O destino entra porque decide se um PDF é refluído.
 fn layout_key(request: &PreviewRequest) -> Option<String> {
-    serde_json::to_string(&(&request.inputs, &request.profile, &request.options.text)).ok()
+    let o = &request.options;
+    serde_json::to_string(&(
+        &request.inputs,
+        &request.profile,
+        &o.text,
+        o.pdf_layout,
+        o.target.is_paged(),
+    ))
+    .ok()
 }
 
 fn render_preview(
@@ -139,17 +163,38 @@ fn render_preview(
     // Um arquivo problemático que derrube uma geração não pode inutilizar as seguintes.
     let mut cache = cache.0.lock().unwrap_or_else(PoisonError::into_inner);
     let cached = cache
+        .laid_out
         .take()
         .filter(|(k, _)| Some(k) == key.as_ref())
         .map(|(_, source)| source);
     let (mut source, keep) = match cached {
         Some(source) => (source, true),
         None => {
-            let doc = pipeline::open_document(paths, request.password.as_deref(), limits)?;
-            let keep = matches!(doc.content, Content::Flow(_));
             let cancel = CancelToken::new().with_timeout(limits.timeout());
-            let source =
-                pipeline::into_pages(doc.content, &request.profile, &request.options, &cancel)?;
+            let source_key = document_key(request);
+            if cache.document.as_ref().map(|d| &d.0) != source_key.as_ref() {
+                cache.document = None;
+            }
+            let paged = if cache.document.is_some() {
+                None
+            } else {
+                let doc = pipeline::open_document(paths, request.password.as_deref(), limits)?;
+                match pipeline::prepare_content(doc.content, &request.options, &cancel)? {
+                    Content::Paged(source) => Some(source),
+                    Content::Flow(doc) => {
+                        cache.document = source_key.map(|k| (k, doc));
+                        None
+                    }
+                }
+            };
+            let keep = paged.is_none();
+            let source = match (paged, &cache.document) {
+                (Some(source), _) => source,
+                (None, Some((_, doc))) => {
+                    layout::paginate(doc, &request.profile, &request.options, &cancel)?
+                }
+                (None, None) => return Err(ApiError::internal("documento sem conteúdo")),
+            };
             (source, keep)
         }
     };
@@ -158,7 +203,7 @@ fn render_preview(
     let page = request.page.min(page_count.saturating_sub(1));
     let (original, simulated) = plan.preview(source.as_mut(), page)?;
     if let (true, Some(key)) = (keep, key) {
-        *cache = Some((key, source));
+        cache.laid_out = Some((key, source));
     }
     Ok(PreviewResult {
         page,

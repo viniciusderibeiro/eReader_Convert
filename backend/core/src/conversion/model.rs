@@ -4,7 +4,8 @@
 //!
 //! - [`Content::Paged`]: páginas renderizadas sob demanda (PDF, XTC, XTCH, BMP). Nada é carregado
 //!   em memória além da página pedida.
-//! - [`Content::Flow`]: texto refluível com títulos, parágrafos e imagens (EPUB, TXT).
+//! - [`Content::Flow`]: texto refluível com títulos, parágrafos e imagens (EPUB, TXT, e PDF com
+//!   texto quando refluído).
 //!
 //! O pipeline converte uma forma na outra quando necessário (paginação ou extração/OCR), de modo
 //! que não existe um conversor por par de formatos.
@@ -13,6 +14,7 @@ use image::GrayImage;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+use crate::progress::CancelToken;
 
 /// Metadados do documento.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -73,8 +75,106 @@ pub enum Block {
         image: EncodedImage,
         alt: String,
     },
+    /// Parágrafo ou título com estilo vindo da origem (fonte, negrito, itálico, alinhamento).
+    Text(TextBlock),
+    /// Linhas recortadas da foto da página (código-fonte de livro digitalizado).
+    Facsimile(Facsimile),
     /// Quebra de página explícita (início de capítulo ou de página de origem).
     PageBreak,
+}
+
+impl Block {
+    /// Texto puro de um bloco textual.
+    pub fn text(&self) -> Option<String> {
+        match self {
+            Block::Heading { text, .. } | Block::Paragraph(text) => Some(text.clone()),
+            Block::Text(t) => Some(t.plain()),
+            Block::Facsimile(f) => Some(f.text.clone()),
+            Block::Image { .. } | Block::PageBreak => None,
+        }
+    }
+
+    /// Nível do título, se o bloco for um.
+    pub fn heading_level(&self) -> Option<u8> {
+        match self {
+            Block::Heading { level, .. } => Some(*level),
+            Block::Text(t) => t.heading,
+            _ => None,
+        }
+    }
+}
+
+/// Alinhamento de um bloco na origem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Align {
+    Left,
+    Center,
+    Right,
+    Justify,
+}
+
+/// Trecho de texto com o mesmo estilo.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Span {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    /// Largura fixa na origem (código-fonte).
+    pub mono: bool,
+}
+
+/// Bloco de texto com estilo.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TextBlock {
+    /// Nível de título (1 é o mais alto); `None` em parágrafos.
+    pub heading: Option<u8>,
+    /// O título abre um capítulo (quebra de página e entrada no sumário do aparelho).
+    pub chapter: bool,
+    /// Código-fonte: cada linha é mantida, com o recuo em espaços.
+    pub code: bool,
+    /// `None`: segue a opção do usuário.
+    pub align: Option<Align>,
+    pub spans: Vec<Span>,
+}
+
+impl TextBlock {
+    pub fn plain(&self) -> String {
+        self.spans.iter().map(|s| s.text.as_str()).collect()
+    }
+
+    /// Texto numa linha só, para o sumário: "Capítulo 1" / "O sino" → "Capítulo 1 — O sino".
+    pub fn title(&self) -> String {
+        let mut out = String::new();
+        for line in self.plain().split('\n').map(str::trim) {
+            if !out.is_empty() && !line.is_empty() {
+                let punctuated = out.ends_with(|c: char| c.is_ascii_punctuation() || c == '—');
+                out.push_str(if punctuated { " " } else { " — " });
+            }
+            out.push_str(line);
+        }
+        out
+    }
+}
+
+/// Bloco recortado da foto da página, linha a linha.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Facsimile {
+    pub rows: Vec<FacsimileRow>,
+    /// Pixels por caractere nas imagens.
+    pub pitch: f32,
+    /// Texto do OCR, para destinos sem imagem.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FacsimileRow {
+    pub image: EncodedImage,
+    /// Recuo em pixels, a partir da linha mais à esquerda do bloco.
+    pub indent: u32,
+    /// Início e fim de cada palavra na imagem: onde a linha pode ser quebrada.
+    pub words: Vec<(u32, u32)>,
+    /// Havia uma linha em branco antes.
+    pub gap: bool,
 }
 
 /// Documento refluível.
@@ -89,25 +189,20 @@ impl FlowDocument {
     /// Texto puro, na ordem de leitura.
     pub fn plain_text(&self) -> String {
         let mut out = String::new();
-        for block in &self.blocks {
-            match block {
-                Block::Heading { text, .. } | Block::Paragraph(text) => {
-                    if !out.is_empty() {
-                        out.push_str("\n\n");
-                    }
-                    out.push_str(text);
-                }
-                Block::Image { .. } | Block::PageBreak => {}
+        for text in self.blocks.iter().filter_map(Block::text) {
+            if !out.is_empty() {
+                out.push_str("\n\n");
             }
+            out.push_str(&text);
         }
         out
     }
 
     pub fn has_text(&self) -> bool {
-        self.blocks.iter().any(|b| match b {
-            Block::Heading { text, .. } | Block::Paragraph(text) => !text.trim().is_empty(),
-            _ => false,
-        })
+        self.blocks
+            .iter()
+            .filter_map(Block::text)
+            .any(|t| !t.trim().is_empty())
     }
 
     pub fn image_count(&self) -> usize {
@@ -188,6 +283,12 @@ pub trait PagedSource: Send {
     /// Verdadeiro se as páginas já são 1 bit ou 4 tons (XTC/XTCH): os tons perdidos não voltam.
     fn is_reduced_palette(&self) -> Option<u8> {
         None
+    }
+
+    /// Texto refluível com títulos, estilos, imagens e fontes, quando a origem permitir extrair
+    /// (PDF com texto). `None`: a origem deve continuar paginada.
+    fn reflow(&mut self, _cancel: &CancelToken) -> Result<Option<FlowDocument>> {
+        Ok(None)
     }
 }
 

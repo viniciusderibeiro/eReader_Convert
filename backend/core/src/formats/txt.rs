@@ -125,21 +125,17 @@ pub fn write<W: Write>(doc: &FlowDocument, out: &mut W) -> Result<()> {
         Ok(())
     };
     if let Some(title) = &doc.metadata.title {
-        let starts_with_title = matches!(doc.blocks.first(),
-            Some(Block::Heading { text, .. }) if text == title);
-        if !starts_with_title
-            && doc
-                .blocks
-                .iter()
-                .any(|b| matches!(b, Block::Heading { .. }))
-        {
+        let starts_with_title = doc
+            .blocks
+            .first()
+            .is_some_and(|b| b.heading_level().is_some() && b.text().as_deref() == Some(title));
+        if !starts_with_title && doc.blocks.iter().any(|b| b.heading_level().is_some()) {
             put(out, title)?;
         }
     }
     for block in &doc.blocks {
-        match block {
-            Block::Heading { text, .. } | Block::Paragraph(text) => put(out, text)?,
-            Block::Image { .. } | Block::PageBreak => {}
+        if let Some(text) = block.text() {
+            put(out, &text)?;
         }
     }
     out.write_all(b"\n")?;

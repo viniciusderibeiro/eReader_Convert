@@ -34,7 +34,15 @@ fn text_preview_is_laid_out_once_per_file_and_text_options() {
         password: None,
     };
     let cache = PreviewCache::default();
-    let key = || cache.0.lock().unwrap().as_ref().map(|(k, _)| k.clone());
+    let key = || {
+        cache
+            .0
+            .lock()
+            .unwrap()
+            .laid_out
+            .as_ref()
+            .map(|(k, _)| k.clone())
+    };
     let limits = Limits::default();
 
     let first = render_preview(&request, &paths, &limits, &cache).unwrap();
@@ -51,4 +59,11 @@ fn text_preview_is_laid_out_once_per_file_and_text_options() {
     let bigger = render_preview(&request, &paths, &limits, &cache).unwrap();
     assert!(bigger.page_count > first.page_count);
     assert_ne!(key(), Some(k1));
+
+    // Mudar o texto não relê o arquivo: a prévia sai mesmo sem ele.
+    std::fs::remove_file(&paths[0]).unwrap();
+    request.options.text.font_size = 20.0;
+    render_preview(&request, &paths, &limits, &cache).unwrap();
+    request.inputs = vec![Uuid::new_v4()];
+    assert!(render_preview(&request, &paths, &limits, &cache).is_err());
 }

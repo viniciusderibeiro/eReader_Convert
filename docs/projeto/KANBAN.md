@@ -96,3 +96,11 @@ Legenda: `[ ]` Backlog · `[~]` Em andamento · `[x]` Concluído
 - [x] C73 Desenvolvimento em contêineres com recarga automática
 - [x] C74 Testes em contêineres, com Playwright em Chromium e Firefox
 - [x] C75 Documentação da versão web
+
+## Etapa 10 — Fidelidade de dados (issue #6)
+- [x] C76 Extrair texto, títulos, alinhamento, imagens e código de PDF com texto
+- [x] C77 Hierarquia de títulos por tamanho e capítulos no sumário do aparelho
+- [x] C78 Fonte, tamanho e alinhamento no menu lateral; refluxo ou página inteira
+- [x] C79 Livro digitalizado com OCR: capa, figuras e código recortados da foto
+- [x] C80 Ilustrações de página inteira e em mosaico (livros infantis) e capa do PDF
+- [x] C81 Capítulos pelo sumário impresso e pelos cabeçalhos corridos

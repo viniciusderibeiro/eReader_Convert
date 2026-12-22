@@ -9,7 +9,8 @@ use std::sync::OnceLock;
 
 use crate::error::{CoreError, Result};
 use crate::limits::Limits;
-use crate::model::{Chapter, Metadata, PageImage, PagedSource, RenderHint};
+use crate::model::{Chapter, FlowDocument, Metadata, PageImage, PagedSource, RenderHint};
+use crate::progress::CancelToken;
 
 /// Variável de ambiente com a pasta (ou o arquivo) da biblioteca PDFium.
 pub const PDFIUM_ENV: &str = "PDFIUM_DYNAMIC_LIB_PATH";
@@ -233,6 +234,11 @@ impl PagedSource for PdfSource {
 
     fn may_have_text(&self) -> bool {
         true
+    }
+
+    fn reflow(&mut self, cancel: &CancelToken) -> Result<Option<FlowDocument>> {
+        let chapters = self.chapters();
+        super::flow::extract(&self.doc, self.metadata(), &chapters, cancel)
     }
 }
 

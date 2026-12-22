@@ -19,8 +19,12 @@ use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 
 use crate::error::{CoreError, Result};
-use crate::model::{Block, Chapter, FlowDocument, Metadata, PageImage, PagedSource, RenderHint};
-use crate::options::{ConvertOptions, FontFamily, TextOptions};
+use crate::model::{
+    Align, Block, Chapter, FlowDocument, Metadata, PageImage, PagedSource, RenderHint, Span,
+    TextBlock,
+};
+use crate::options::{ConvertOptions, FontFamily, TextAlign, TextOptions};
+use crate::processing::facsimile;
 use crate::profile::DeviceProfile;
 use crate::progress::CancelToken;
 
@@ -130,6 +134,93 @@ fn font_family(f: FontFamily) -> &'static str {
     }
 }
 
+/// Largura de um caractere de código recortado da foto, relativa ao tamanho da letra: cabem uns 40
+/// por linha no tamanho padrão.
+const FACSIMILE_PITCH: f64 = 0.39;
+
+/// Tamanho dos títulos por nível, relativo ao corpo: a diferença marca a hierarquia.
+const HEADING_SCALE: [f64; 6] = [1.7, 1.45, 1.25, 1.12, 1.05, 1.0];
+
+/// Expressão typst de um trecho com estilo. Largura fixa é mantida: distingue código da prosa.
+fn span_expr(span: &Span) -> String {
+    let mut args = Vec::new();
+    if span.mono {
+        args.push(format!("font: ({})", font_family(FontFamily::Monospace)));
+        args.push("size: 0.85em".into());
+    }
+    if span.bold {
+        args.push("weight: \"bold\"".into());
+    }
+    if span.italic {
+        args.push("style: \"italic\"".into());
+    }
+    let lines: Vec<String> = span.text.split('\n').map(lit).collect();
+    let text = lines.join(" + linebreak() + ");
+    if args.is_empty() {
+        text
+    } else {
+        format!("text({}, {text})", args.join(", "))
+    }
+}
+
+fn spans_expr(spans: &[Span]) -> String {
+    let parts: Vec<String> = spans.iter().map(span_expr).collect();
+    if parts.is_empty() {
+        "\"\"".into()
+    } else {
+        parts.join(" + ")
+    }
+}
+
+/// Código-fonte: cada linha vira um parágrafo com o recuo da origem; o que não couber continua na
+/// linha seguinte, mais para dentro.
+fn code_source(t: &TextBlock) -> String {
+    let mut lines: Vec<Vec<Span>> = vec![Vec::new()];
+    for span in &t.spans {
+        for (i, part) in span.text.split('\n').enumerate() {
+            if i > 0 {
+                lines.push(Vec::new());
+            }
+            if let Some(line) = lines.last_mut().filter(|_| !part.is_empty()) {
+                line.push(Span {
+                    text: part.to_string(),
+                    mono: true,
+                    ..span.clone()
+                });
+            }
+        }
+    }
+    let mut out = String::from("#block(above: 1em, below: 1em)[\n#set text(hyphenate: false)\n");
+    out.push_str(
+        "#set par(justify: false, hanging-indent: 1em, spacing: 0.5em, leading: 0.45em)\n",
+    );
+    for line in &mut lines {
+        let indent = line.first_mut().map_or(0, |s| {
+            let trimmed = s.text.trim_start();
+            let n = s.text.len() - trimmed.len();
+            s.text = trimmed.to_string();
+            n
+        });
+        // Metade da largura de um caractere por espaço: a tela é estreita.
+        out.push_str(&format!(
+            "#pad(left: {:.2}em, par({}))\n",
+            indent as f32 * 0.25,
+            spans_expr(line)
+        ));
+    }
+    out.push_str("]\n\n");
+    out
+}
+
+/// Corpo do texto justificado: conforme a opção e, em "original", conforme a origem.
+fn justify_body(option: TextAlign, source: Option<Align>) -> bool {
+    match option {
+        TextAlign::Justify => true,
+        TextAlign::Left => false,
+        TextAlign::Original => !matches!(source, Some(Align::Left)),
+    }
+}
+
 /// Idioma para hifenização (typst usa códigos ISO 639-1).
 fn lang_code(meta: &Metadata) -> String {
     meta.language
@@ -207,20 +298,28 @@ fn build(doc: &FlowDocument, profile: &DeviceProfile, text: &TextOptions) -> Res
     let ppi = f64::from(profile.ppi.max(1));
     let lang = lang_code(&doc.metadata);
     let leading = (f64::from(t.line_height) - 1.0).max(0.1) + 0.35;
+    let heading_sizes: Vec<String> = HEADING_SCALE
+        .iter()
+        .map(|k| format!("{:.2}pt", f64::from(t.font_size) * k))
+        .collect();
 
     let mut src = String::new();
     src.push_str(&format!(
         "#set page(width: {pw:.3}pt, height: {ph:.3}pt, margin: {margin:.3}pt, numbering: none)\n\
 #set text(font: ({fonts}), size: {size:.2}pt, lang: {lang}, hyphenate: {hyph})\n\
 #set par(justify: {justify}, leading: {leading:.3}em, spacing: {spacing:.3}em)\n\
-#show heading: it => block(above: 1.2em, below: 0.8em, breakable: false, text(weight: \"bold\", size: {hsize:.2}pt, it.body))\n",
+#show heading: it => block(above: 1.2em, below: 0.8em, breakable: false, sticky: true, {{\n\
+  set par(justify: false)\n\
+  set text(weight: \"regular\", size: ({hsizes},).at(calc.min(it.level, 6) - 1), hyphenate: false)\n\
+  it.body\n\
+}})\n",
         fonts = font_family(t.font),
         size = t.font_size,
         lang = lit(&lang),
         hyph = t.hyphenate,
-        justify = t.justify,
+        justify = t.align != TextAlign::Left,
         spacing = leading + 0.3,
-        hsize = f64::from(t.font_size) * 1.25,
+        hsizes = heading_sizes.join(", "),
     ));
     if let Some(title) = &doc.metadata.title {
         src.push_str(&format!("#set document(title: {})\n", lit(title)));
@@ -251,17 +350,54 @@ fn build(doc: &FlowDocument, profile: &DeviceProfile, text: &TextOptions) -> Res
         match block {
             Block::Heading { level, text } => {
                 let level = (*level).clamp(1, 6);
+                let body = format!("text(weight: \"bold\", {})", lit(text));
                 if level <= 2 {
                     if started {
                         src.push_str("#pagebreak(weak: true)\n");
                     }
                     chapters.push(text.clone());
                     src.push_str(&format!(
-                        "#heading(level: {level}, {}) <{CHAPTER_LABEL}>\n\n",
-                        lit(text)
+                        "#heading(level: {level}, {body}) <{CHAPTER_LABEL}>\n\n"
                     ));
                 } else {
-                    src.push_str(&format!("#heading(level: {level}, {})\n\n", lit(text)));
+                    src.push_str(&format!("#heading(level: {level}, {body})\n\n"));
+                }
+                started = true;
+            }
+            Block::Text(tb) => {
+                let content = spans_expr(&tb.spans);
+                match tb.heading {
+                    Some(level) => {
+                        let level = level.clamp(1, 6);
+                        let mut h = format!("#heading(level: {level}, {content})");
+                        if tb.chapter {
+                            if started {
+                                src.push_str("#pagebreak(weak: true)\n");
+                            }
+                            chapters.push(tb.title());
+                            h.push_str(&format!(" <{CHAPTER_LABEL}>"));
+                        }
+                        match tb.align {
+                            Some(Align::Center) => {
+                                src.push_str(&format!("#align(center)[{h}]\n\n"))
+                            }
+                            Some(Align::Right) => src.push_str(&format!("#align(right)[{h}]\n\n")),
+                            _ => src.push_str(&format!("{h}\n\n")),
+                        }
+                    }
+                    None if tb.code => src.push_str(&code_source(tb)),
+                    None => match tb.align {
+                        Some(Align::Center) => src.push_str(&format!(
+                            "#align(center)[#set text(hyphenate: false)\n#par(justify: false, {content})]\n\n"
+                        )),
+                        Some(Align::Right) => src.push_str(&format!(
+                            "#align(right)[#set text(hyphenate: false)\n#par(justify: false, {content})]\n\n"
+                        )),
+                        other => src.push_str(&format!(
+                            "#par(justify: {}, {content})\n\n",
+                            justify_body(t.align, other)
+                        )),
+                    },
                 }
                 started = true;
             }
@@ -283,6 +419,31 @@ fn build(doc: &FlowDocument, profile: &DeviceProfile, text: &TextOptions) -> Res
                     ));
                     started = true;
                 }
+            }
+            Block::Facsimile(block) => {
+                let width = (content_w * ppi / 72.0).round().max(16.0) as u32;
+                let pitch = f64::from(t.font_size) * ppi / 72.0 * FACSIMILE_PITCH;
+                src.push_str("#v(0.8em, weak: true)\n");
+                for strip in facsimile::compose(block, width, pitch as f32) {
+                    let mut png = Cursor::new(Vec::new());
+                    if strip
+                        .image
+                        .write_to(&mut png, image::ImageFormat::Png)
+                        .is_err()
+                    {
+                        continue;
+                    }
+                    image_n += 1;
+                    let name = format!("/img{image_n}.png");
+                    files.insert(file_id(&name)?, Bytes::new(png.into_inner()));
+                    src.push_str(&format!(
+                        "#block(above: {}, below: 0pt, image({}, width: {content_w:.3}pt))\n",
+                        if strip.gap { "0.7em" } else { "0pt" },
+                        lit(&name)
+                    ));
+                }
+                src.push_str("#v(0.8em, weak: true)\n\n");
+                started = true;
             }
             Block::PageBreak => {
                 if started {

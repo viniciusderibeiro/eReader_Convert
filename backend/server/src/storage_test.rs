@@ -107,6 +107,37 @@ fn v1_defaults_do_not_disable_the_new_engine() {
 }
 
 #[test]
+fn migrates_v2_text_options() {
+    let raw = serde_json::json!({
+        "schemaVersion": 2,
+        "options": { "text": { "font": "serif", "justify": false, "fontSize": 11.0 } }
+    });
+    let s: Settings = serde_json::from_value(migrate_settings(raw)).unwrap();
+    let text = s.options.text;
+    assert_eq!(text.font, ereader_core::options::FontFamily::Serif);
+    assert_eq!(text.align, ereader_core::options::TextAlign::Left);
+    assert_eq!(text.font_size, 11.0);
+
+    let raw = serde_json::json!({
+        "schemaVersion": 2,
+        "options": { "text": { "font": "monospace", "justify": true } }
+    });
+    let s: Settings = serde_json::from_value(migrate_settings(raw)).unwrap();
+    assert_eq!(
+        s.options.text.font,
+        ereader_core::options::FontFamily::Monospace
+    );
+    assert_eq!(
+        s.options.text.align,
+        ereader_core::options::TextAlign::Original
+    );
+    assert_eq!(
+        s.options.pdf_layout,
+        ereader_core::options::PdfLayout::Reflow
+    );
+}
+
+#[test]
 fn simultaneous_updates_are_all_kept() {
     let (_d, s) = store();
     std::thread::scope(|scope| {

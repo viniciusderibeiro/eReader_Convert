@@ -23,7 +23,7 @@ use crate::hash;
 use crate::imaging::{self, Depth, ImageOptions, Orientation, SUPERSAMPLE, Split};
 use crate::limits::Limits;
 use crate::model::{Content, FlowDocument, Metadata, PagedSource, RenderHint};
-use crate::options::ConvertOptions;
+use crate::options::{ConvertOptions, PdfLayout};
 use crate::output::{self, ConflictPolicy, OutputSet};
 use crate::pdf::{PdfPageWriter, PdfSource};
 use crate::profile::DeviceProfile;
@@ -187,6 +187,19 @@ pub fn plan_warnings(
             "A diagramação original (colunas, tabelas e posição das imagens) não é preservada.",
         ));
     }
+    if source == Format::Pdf && target.is_paged() && options.pdf_layout == PdfLayout::Reflow {
+        w.push(if source_has_text == Some(false) {
+            Warning::new(
+                "pdf_no_text",
+                "O PDF não tem texto para refluir: as páginas serão mantidas como imagem.",
+            )
+        } else {
+            Warning::new(
+                "pdf_reflow",
+                "O texto será diagramado de novo para a tela; tabelas e colunas podem mudar de disposição. Para manter as páginas como no original, escolha \"Página inteira\".",
+            )
+        });
+    }
     if source == Format::Epub && target.is_paged() {
         w.push(Warning::new(
             "layout_simplified",
@@ -289,6 +302,28 @@ fn thread_pool() -> Option<&'static rayon::ThreadPool> {
             .ok()
     })
     .as_ref()
+}
+
+/// PDF com texto vira documento refluível (títulos, estilos, imagens e fontes), salvo quando o
+/// usuário pediu a página inteira. Para destinos de texto (EPUB, TXT) a extração é sempre tentada.
+/// Origens sem texto suficiente continuam paginadas.
+pub fn prepare_content(
+    content: Content,
+    options: &ConvertOptions,
+    cancel: &CancelToken,
+) -> Result<Content> {
+    match content {
+        Content::Paged(mut p)
+            if p.may_have_text()
+                && (options.pdf_layout == PdfLayout::Reflow || !options.target.is_paged()) =>
+        {
+            Ok(match p.reflow(cancel)? {
+                Some(doc) => Content::Flow(doc),
+                None => Content::Paged(p),
+            })
+        }
+        other => Ok(other),
+    }
 }
 
 /// Conteúdo como páginas; texto refluível é diagramado para o aparelho.
@@ -564,8 +599,9 @@ pub fn convert(
     cancel.check()?;
     let source_format = opened.format;
     let mut warnings = opened.warnings;
+    let content = prepare_content(opened.content, &req.options, &cancel)?;
 
-    let has_text = match &opened.content {
+    let has_text = match &content {
         Content::Flow(f) => Some(f.has_text()),
         Content::Paged(_) => None,
     };
@@ -585,7 +621,7 @@ pub fn convert(
     let mut set = OutputSet::new();
     let pages;
     let skipped;
-    match (opened.content, target.is_paged()) {
+    match (content, target.is_paged()) {
         (Content::Paged(mut src), true) => {
             let stem = req
                 .output_stem

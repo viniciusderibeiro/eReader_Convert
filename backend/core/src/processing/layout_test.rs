@@ -114,3 +114,154 @@ fn all_fonts_work() {
     }
     assert!(fonts().book.contains_family("atkinson hyperlegible"));
 }
+
+fn styled(text: &str, heading: Option<u8>, chapter: bool, align: Option<Align>) -> Block {
+    Block::Text(TextBlock {
+        heading,
+        chapter,
+        code: false,
+        align,
+        spans: vec![
+            Span {
+                text: text.into(),
+                ..Default::default()
+            },
+            Span {
+                text: " com negrito".into(),
+                bold: true,
+                italic: true,
+                ..Default::default()
+            },
+        ],
+    })
+}
+
+fn styled_doc() -> FlowDocument {
+    let mut blocks = vec![
+        styled("Capítulo um", Some(1), true, Some(Align::Center)),
+        styled("Seção", Some(3), false, None),
+    ];
+    for _ in 0..30 {
+        blocks.push(styled(
+            "Texto corrido do livro, longo o bastante para ocupar várias linhas",
+            None,
+            false,
+            Some(Align::Justify),
+        ));
+    }
+    blocks.push(styled("Fim, à direita", None, false, Some(Align::Right)));
+    blocks.push(styled("Capítulo dois", Some(1), true, Some(Align::Center)));
+    blocks.push(styled(
+        "Um parágrafo final.",
+        None,
+        false,
+        Some(Align::Left),
+    ));
+    FlowDocument {
+        blocks,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn styled_blocks_keep_hierarchy_alignment_and_chapters() {
+    let doc = styled_doc();
+    let built = build(&doc, &x4_classic(), &TextOptions::default()).unwrap();
+    let src = built.world.main.text();
+    assert_eq!(
+        built.chapters,
+        ["Capítulo um com negrito", "Capítulo dois com negrito"]
+    );
+    assert!(src.contains("#align(center)[#heading(level: 1,"), "{src}");
+    assert!(
+        src.contains("#align(right)[#set text(hyphenate: false)\n#par(justify: false,"),
+        "{src}"
+    );
+    // Um parágrafo à direita e um à esquerda na origem; os demais, justificados.
+    assert_eq!(src.matches("#par(justify: false, ").count(), 2, "{src}");
+    assert!(src.contains("weight: \"bold\", style: \"italic\""));
+    // Títulos em tamanhos diferentes por nível.
+    assert!(src.contains("15.30pt, 13.05pt, 11.25pt"), "{src}");
+
+    let src = paginate(
+        &doc,
+        &x4_classic(),
+        &ConvertOptions::default(),
+        &CancelToken::new(),
+    )
+    .unwrap();
+    let ch = src.chapters();
+    assert_eq!(ch.len(), 2);
+    assert!(ch[1].start_page > ch[0].start_page);
+    assert!(src.page_count() >= 2);
+}
+
+#[test]
+fn alignment_option_overrides_only_body_text() {
+    let doc = styled_doc();
+    let text = TextOptions {
+        align: TextAlign::Justify,
+        ..Default::default()
+    };
+    let built = build(&doc, &x4_classic(), &text).unwrap();
+    let src = built.world.main.text();
+    assert_eq!(src.matches("#par(justify: false, ").count(), 1, "{src}");
+    assert!(src.contains("#align(right)[#set text(hyphenate: false)\n#par(justify: false,"));
+}
+
+#[test]
+fn code_keeps_lines_indentation_and_fixed_width() {
+    let doc = FlowDocument {
+        blocks: vec![Block::Text(TextBlock {
+            code: true,
+            spans: vec![Span {
+                text: "if (x) {\n    y();\n}".into(),
+                mono: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    let built = build(&doc, &x4_classic(), &TextOptions::default()).unwrap();
+    let src = built.world.main.text();
+    assert_eq!(src.matches("#pad(left: ").count(), 3, "{src}");
+    assert!(
+        src.contains("#pad(left: 1.00em, par(text(font: (\"DejaVu Sans Mono\""),
+        "{src}"
+    );
+    compile(&built.world).unwrap();
+}
+
+#[test]
+fn facsimile_rows_become_full_width_images() {
+    let mut png = Cursor::new(Vec::new());
+    GrayImage::from_pixel(200, 24, image::Luma([0]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let row = crate::model::FacsimileRow {
+        image: crate::model::EncodedImage {
+            bytes: png.into_inner(),
+            mime: "image/png".into(),
+        },
+        indent: 0,
+        words: vec![(0, 90), (110, 200)],
+        gap: false,
+    };
+    let doc = FlowDocument {
+        blocks: vec![Block::Facsimile(crate::model::Facsimile {
+            rows: vec![row; 60],
+            pitch: 14.0,
+            text: String::new(),
+        })],
+        ..Default::default()
+    };
+    let src = paginate(
+        &doc,
+        &x4_classic(),
+        &ConvertOptions::default(),
+        &CancelToken::new(),
+    )
+    .unwrap();
+    assert!(src.page_count() >= 2, "as linhas podem mudar de página");
+}

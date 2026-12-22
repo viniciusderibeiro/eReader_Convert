@@ -9,10 +9,35 @@ use crate::imaging::{Depth, ImageOptions};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FontFamily {
+    /// "original" existiu por pouco tempo e pode estar gravado nas preferências.
     #[default]
+    #[serde(alias = "original")]
     Serif,
     SansSerif,
     Monospace,
+}
+
+/// Alinhamento do corpo do texto. Títulos e trechos centralizados ou à direita na origem mantêm
+/// o alinhamento em qualquer opção.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextAlign {
+    /// Como no livro (justificado quando a origem não informar).
+    #[default]
+    Original,
+    Justify,
+    Left,
+}
+
+/// Como um PDF com texto vira páginas do aparelho.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PdfLayout {
+    /// Extrai texto, títulos e imagens e diagrama de novo para a tela (ver D-A15).
+    #[default]
+    Reflow,
+    /// Cada página vira imagem, como no original.
+    Page,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -25,7 +50,7 @@ pub struct TextOptions {
     pub margin_mm: f32,
     /// Espaçamento entre linhas (multiplicador).
     pub line_height: f32,
-    pub justify: bool,
+    pub align: TextAlign,
     pub hyphenate: bool,
 }
 
@@ -36,7 +61,7 @@ impl Default for TextOptions {
             font_size: 9.0,
             margin_mm: 3.0,
             line_height: 1.3,
-            justify: true,
+            align: TextAlign::Original,
             hyphenate: true,
         }
     }
@@ -81,6 +106,8 @@ pub struct ConvertOptions {
     /// Profundidade de cor para PDF e BMP (XTC é sempre 1 bit e XTCH, 4 tons).
     pub depth: Depth,
     pub text: TextOptions,
+    /// PDF com texto: refluir ou manter a página inteira.
+    pub pdf_layout: PdfLayout,
     pub ocr: OcrOptions,
     /// Grava o sumário (capítulos) quando a origem tiver.
     pub include_chapters: bool,
@@ -93,6 +120,7 @@ impl Default for ConvertOptions {
             image: ImageOptions::default(),
             depth: Depth::Gray4,
             text: TextOptions::default(),
+            pdf_layout: PdfLayout::Reflow,
             ocr: OcrOptions::default(),
             include_chapters: true,
         }

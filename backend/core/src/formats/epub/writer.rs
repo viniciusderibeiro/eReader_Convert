@@ -1,11 +1,13 @@
 //! Escrita de EPUB 3 (implementação própria, ver decisão D-A10).
 
+use std::borrow::Cow;
 use std::io::{Seek, Write};
 
 use zip::write::SimpleFileOptions;
 
 use crate::error::{CoreError, Result};
-use crate::model::{Block, EncodedImage, FlowDocument};
+use crate::model::{Align, Block, EncodedImage, FlowDocument, TextBlock};
+use crate::processing::facsimile;
 
 /// Escapa texto para XHTML.
 pub fn escape(s: &str) -> String {
@@ -21,6 +23,31 @@ pub fn escape(s: &str) -> String {
         }
     }
     out
+}
+
+/// Trechos com negrito e itálico; quebras de linha viram `<br/>`.
+fn styled_html(t: &TextBlock) -> String {
+    let mut out = String::new();
+    for span in &t.spans {
+        let mut html = escape(&span.text).replace('\n', "<br/>");
+        if span.italic {
+            html = format!("<i>{html}</i>");
+        }
+        if span.bold {
+            html = format!("<b>{html}</b>");
+        }
+        out.push_str(&html);
+    }
+    out
+}
+
+fn align_attr(align: Option<Align>) -> &'static str {
+    match align {
+        Some(Align::Center) => " style=\"text-align:center\"",
+        Some(Align::Right) => " style=\"text-align:right\"",
+        Some(Align::Left) => " style=\"text-align:left\"",
+        Some(Align::Justify) | None => "",
+    }
 }
 
 /// Data UTC no formato `AAAA-MM-DDThh:mm:ssZ`.
@@ -86,7 +113,7 @@ pub fn write<W: Write + Seek>(doc: &FlowDocument, out: &mut W) -> Result<()> {
 
     // Divide em capítulos nos títulos de nível 1–2 e nas quebras de página.
     let mut chapters: Vec<Chapter> = Vec::new();
-    let mut images: Vec<(String, &EncodedImage)> = Vec::new();
+    let mut images: Vec<(String, Cow<EncodedImage>)> = Vec::new();
     let mut current = Chapter {
         title: String::new(),
         body: String::new(),
@@ -129,13 +156,59 @@ pub fn write<W: Write + Seek>(doc: &FlowDocument, out: &mut W) -> Result<()> {
                 current.body.push_str(&format!("<p>{html}</p>\n"));
                 blocks_in_chapter += 1;
             }
+            Block::Text(t) => {
+                let html = styled_html(t);
+                match t.heading {
+                    Some(level) => {
+                        if t.chapter && blocks_in_chapter > 0 {
+                            finish(&mut current, &mut blocks_in_chapter, &mut chapters);
+                        }
+                        if current.title.is_empty() {
+                            current.title = t.title();
+                        }
+                        let l = level.clamp(1, 6);
+                        current
+                            .body
+                            .push_str(&format!("<h{l}{}>{html}</h{l}>\n", align_attr(t.align)));
+                    }
+                    None if t.code => current
+                        .body
+                        .push_str(&format!("<pre>{}</pre>\n", escape(&t.plain()))),
+                    None => current
+                        .body
+                        .push_str(&format!("<p{}>{html}</p>\n", align_attr(t.align))),
+                }
+                blocks_in_chapter += 1;
+            }
+            Block::Facsimile(block) => {
+                let strips = facsimile::compose(block, 640, 13.0);
+                if let Some(image) = facsimile::stack(&strips) {
+                    let mut png = std::io::Cursor::new(Vec::new());
+                    image
+                        .write_to(&mut png, image::ImageFormat::Png)
+                        .map_err(|e| CoreError::Io(std::io::Error::other(e)))?;
+                    let name = format!("images/img{:04}.png", images.len() + 1);
+                    current.body.push_str(&format!(
+                        "<figure><img src=\"../{name}\" alt=\"{}\"/></figure>\n",
+                        escape(&block.text)
+                    ));
+                    images.push((
+                        name,
+                        Cow::Owned(EncodedImage {
+                            bytes: png.into_inner(),
+                            mime: "image/png".into(),
+                        }),
+                    ));
+                    blocks_in_chapter += 1;
+                }
+            }
             Block::Image { image, alt } => {
                 let name = format!("images/img{:04}.{}", images.len() + 1, image.extension());
                 current.body.push_str(&format!(
                     "<figure><img src=\"../{name}\" alt=\"{}\"/></figure>\n",
                     escape(alt)
                 ));
-                images.push((name, image));
+                images.push((name, Cow::Borrowed(image)));
                 blocks_in_chapter += 1;
             }
             Block::PageBreak => {

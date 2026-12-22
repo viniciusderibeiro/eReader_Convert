@@ -9,7 +9,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useQueueStore } from '../stores/queue'
 import { api } from '../lib/api'
 import { plain } from '../lib/format'
-import { PAGED_FORMATS, type Depth, type DitherAlgorithm, type FontFamily, type Format, type Orientation, type Split, type Warning } from '../lib/types'
+import { PAGED_FORMATS, type Depth, type DitherAlgorithm, type FontFamily, type Format, type Orientation, type PdfLayout, type Split, type TextAlign, type Warning } from '../lib/types'
 
 const settings = useSettingsStore()
 const queue = useQueueStore()
@@ -21,16 +21,21 @@ const source = computed<Format | null>(() => queue.selected?.format ?? null)
 const targetPaged = computed(() => PAGED_FORMATS.includes(target.value))
 const sourceIsText = computed(() => source.value === 'epub' || source.value === 'txt')
 const sourcePaged = computed(() => !!source.value && PAGED_FORMATS.includes(source.value))
+// PDF com texto refluído vira texto diagramado; sem texto, continua como página (ver D-A15).
+const pdfReflow = computed(
+  () => source.value === 'pdf' && opts.value.pdfLayout === 'reflow' && queue.selected?.hasText !== false,
+)
 
 // Cada grupo de opções só aparece quando se aplica à combinação origem → destino.
 const show = computed(() => ({
-  pageImage: targetPaged.value && !sourceIsText.value,
+  pageImage: targetPaged.value && !sourceIsText.value && !pdfReflow.value,
+  pdfLayout: targetPaged.value && source.value === 'pdf',
   // XTC e XTCH já têm os tons finais: realçar de novo só degradaria a página.
   enhance: targetPaged.value && source.value !== 'xtc' && source.value !== 'xtch',
   threshold: target.value === 'xtc' || (opts.value.depth === 'mono' && ['pdf', 'bmp'].includes(target.value)),
   depth: target.value === 'pdf' || target.value === 'bmp',
   chapters: ['xtc', 'xtch', 'pdf'].includes(target.value),
-  text: targetPaged.value && (sourceIsText.value || !source.value),
+  text: targetPaged.value && (sourceIsText.value || pdfReflow.value || !source.value),
   ocr: !targetPaged.value && (sourcePaged.value || !source.value),
 }))
 
@@ -51,6 +56,12 @@ const depthOptions = computed(() =>
 )
 const fontOptions = computed(() =>
   (['serif', 'sansSerif', 'monospace'] as FontFamily[]).map((v) => ({ value: v, label: t(`options.fonts.${v}`) })),
+)
+const alignOptions = computed(() =>
+  (['original', 'justify', 'left'] as TextAlign[]).map((v) => ({ value: v, label: t(`options.aligns.${v}`) })),
+)
+const pdfLayoutOptions = computed(() =>
+  (['reflow', 'page'] as PdfLayout[]).map((v) => ({ value: v, label: t(`options.pdfLayouts.${v}`) })),
 )
 
 const targetModel = computed({
@@ -128,6 +139,10 @@ function applyPreset() {
         <!-- Página -->
         <div v-if="targetPaged" class="flex flex-col gap-3">
           <h3 class="section-title">{{ t('options.page') }}</h3>
+          <template v-if="show.pdfLayout">
+            <Segmented v-model="opts.pdfLayout" :options="pdfLayoutOptions" :label="t('options.pdfLayout')" />
+            <p class="-mt-1.5 text-[12px] text-faint">{{ t(`options.pdfLayoutHints.${opts.pdfLayout}`) }}</p>
+          </template>
           <template v-if="show.pageImage">
             <ToggleField v-if="show.enhance" v-model="opts.image.cropMargins" :label="t('options.cropMargins')" />
             <Segmented v-model="opts.image.split" :options="splitOptions" :label="t('options.split')" />
@@ -168,7 +183,8 @@ function applyPreset() {
           <RangeField v-model="opts.text.fontSize" :label="t('options.fontSize')" :min="6" :max="20" :step="0.5" :digits="1" />
           <RangeField v-model="opts.text.marginMm" :label="t('options.margins')" :min="0" :max="15" :step="0.5" :digits="1" />
           <RangeField v-model="opts.text.lineHeight" :label="t('options.lineHeight')" :min="1" :max="2" :step="0.05" :digits="2" />
-          <ToggleField v-model="opts.text.justify" :label="t('options.justify')" />
+          <Segmented v-model="opts.text.align" :options="alignOptions" :label="t('options.align')" />
+          <p class="-mt-1.5 text-[12px] text-faint">{{ t('options.alignHint') }}</p>
           <ToggleField v-model="opts.text.hyphenate" :label="t('options.hyphenate')" />
         </div>
 

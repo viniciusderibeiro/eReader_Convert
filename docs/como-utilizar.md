@@ -28,9 +28,46 @@ só o registro permanece. Para mudar o prazo, veja [Ajustar](instalacao.md#ajust
 XTC e XTCH são formatos do leitor Xteink e normalmente não abrem no computador. Copie-os para o cartão SD do
 aparelho.
 
+## Ler um livro em PDF como livro
+
+PDFs com texto são **refluídos** por padrão. O texto é diagramado de novo para a tela do Xteink, com o tamanho
+de letra que você escolher, e o número de páginas muda. O livro mantém:
+
+- os títulos, em tamanhos diferentes por nível, e os capítulos no sumário do aparelho;
+- as imagens, reduzidas para a tela, e os desenhos;
+- o negrito, o itálico e os trechos centralizados ou à direita;
+- o código-fonte, com as quebras de linha e o recuo.
+
+A fonte é a que você escolher no painel; a do livro não é usada.
+
+Cabeçalhos, rodapés e números de página são retirados.
+
+As opções ficam em **Página** e **Texto**, no painel à direita:
+
+| Opção | O que faz |
+| --- | --- |
+| Layout do PDF | **Refluir texto** (padrão) ou **Página inteira**, que mantém cada página como imagem, como no original |
+| Fonte | Serifada, sem serifa ou mono, para o livro inteiro |
+| Tamanho (pt) | Tamanho do texto; os títulos acompanham, mantendo a hierarquia |
+| Alinhamento | **Do livro**, **Justificado** ou **À esquerda**, só para o corpo do texto. Títulos e trechos centralizados continuam centralizados |
+
+### Livros digitalizados
+
+Se o PDF é uma digitalização com OCR (dá para selecionar o texto), ele também é refluído:
+
+- a prosa é redigitada a partir do OCR, que pode ter erros de leitura;
+- a capa, as figuras e o **código-fonte** são recortados da foto da página, para saírem como no livro.
+
+Digitalizações sem OCR continuam como página inteira. A primeira pré-visualização de um livro grande
+pode levar um ou dois minutos; as seguintes são rápidas.
+
+Tabelas e páginas em colunas podem mudar de
+disposição no refluxo. Nesses casos, prefira **Página inteira**.
+
 ## Deixar PDFs legíveis na tela pequena
 
-Estas opções ficam em **Página**, no painel à direita. A pré-visualização mostra o efeito de cada uma.
+Com **Layout do PDF** em **Página inteira**, estas opções ficam em **Página**, no painel à direita. A
+pré-visualização mostra o efeito de cada uma.
 
 | Opção | O que faz | Quando mudar |
 | --- | --- | --- |

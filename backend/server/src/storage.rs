@@ -23,7 +23,7 @@ pub const PRESETS_FILE: &str = "presets.json";
 pub const PROFILES_FILE: &str = "profiles.json";
 pub const HISTORY_FILE: &str = "history.json";
 
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 pub const HISTORY_MIN: u32 = 50;
 pub const HISTORY_MAX: u32 = 2_000;
 pub const HISTORY_DEFAULT: u32 = 200;
@@ -111,6 +111,19 @@ pub fn migrate_settings(mut raw: serde_json::Value) -> serde_json::Value {
         }
         if let Some(obj) = raw.as_object_mut() {
             obj.insert("schemaVersion".into(), 2.into());
+        }
+    }
+    if version < 3 {
+        // v3: "justify" virou "align" (original, justify ou left).
+        if let Some(text) = raw
+            .pointer_mut("/options/text")
+            .and_then(serde_json::Value::as_object_mut)
+            && text.remove("justify") == Some(false.into())
+        {
+            text.insert("align".into(), "left".into());
+        }
+        if let Some(obj) = raw.as_object_mut() {
+            obj.insert("schemaVersion".into(), 3.into());
         }
     }
     raw

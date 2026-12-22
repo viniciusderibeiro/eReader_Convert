@@ -9,6 +9,8 @@ export type Split = 'none' | 'two' | 'three'
 export type DitherAlgorithm = 'atkinson' | 'floydSteinberg'
 export type Depth = 'mono' | 'gray4' | 'gray8'
 export type FontFamily = 'serif' | 'sansSerif' | 'monospace'
+export type TextAlign = 'original' | 'justify' | 'left'
+export type PdfLayout = 'reflow' | 'page'
 export type Theme = 'dark' | 'light' | 'system'
 
 export interface ImageOptions {
@@ -29,7 +31,7 @@ export interface TextOptions {
   fontSize: number
   marginMm: number
   lineHeight: number
-  justify: boolean
+  align: TextAlign
   hyphenate: boolean
 }
 
@@ -43,6 +45,7 @@ export interface ConvertOptions {
   image: ImageOptions
   depth: Depth
   text: TextOptions
+  pdfLayout: PdfLayout
   ocr: OcrOptions
   includeChapters: boolean
 }

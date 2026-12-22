@@ -20,9 +20,26 @@ function setup(item = queueItem()) {
 describe('OptionsPanel', () => {
   beforeEach(freshPinia)
 
+  it('reflows PDFs with text by default and offers the whole page', async () => {
+    const { settings, w } = setup()
+    expect(w.text()).toContain('Refluir texto')
+    expect(w.text()).toContain('Hifenizar')
+    expect(w.text()).not.toContain('Recortar margens')
+    settings.settings.options.pdfLayout = 'page'
+    await vi.waitFor(() => expect(w.text()).toContain('Recortar margens'))
+    expect(w.text()).not.toContain('Hifenizar')
+  })
+
+  it('keeps scanned PDFs as pages', () => {
+    const { w } = setup(queueItem({ hasText: false }))
+    expect(w.text()).toContain('Recortar margens')
+    expect(w.text()).not.toContain('Hifenizar')
+  })
+
   it('shows only the options that apply to the conversion', async () => {
     const { settings, w } = setup()
-    expect(w.text()).toContain('Recortar margens')
+    settings.settings.options.pdfLayout = 'page'
+    await vi.waitFor(() => expect(w.text()).toContain('Recortar margens'))
     expect(w.text()).not.toContain('OCR (português e inglês)')
     settings.setTarget('txt')
     await vi.waitFor(() => expect(w.text()).toContain('OCR (português e inglês)'))

@@ -223,6 +223,68 @@ xtctool). Ele se declara gerado por IA. Não há documento oficial da Xteink.
   google/fonts e registrada em `core/assets/fonts/SHA256SUMS`.
 - **D-A14 — Paginado → texto.** Usa o texto embutido de cada página (PDF) e OCR só nas páginas sem
   texto; capítulos da origem viram títulos.
+- **D-A15 — Refluxo de PDF com texto (issue #6).** Por padrão (`pdfLayout: reflow`), um PDF com
+  texto em pelo menos metade das páginas é extraído para o modelo refluível e diagramado de novo
+  para a tela; "Página inteira" (`page`) mantém o comportamento anterior, e PDFs digitalizados
+  continuam como imagem. A extração (`core/src/formats/pdf/flow.rs`) usa os caracteres do PDFium:
+  - **linhas** pelas quebras do PDFium e pela posição; **parágrafos** por espaçamento maior que o
+    típico, recuo da primeira linha, mudança de tamanho, item de lista ou linha curta com ponto
+    final; hifenização de fim de linha desfeita; parágrafo que continua na página seguinte é unido;
+  - **títulos** pelo tamanho da fonte acima de 1,15× o corpo (o tamanho mais usado), com níveis
+    pela ordem dos tamanhos; linha isolada em negrito vira o nível mais baixo. O corpo é a moda,
+    não a média: a média é puxada pelos títulos, a moda não. Capítulos (`chapters.rs`), em ordem
+    de confiança:
+    1. **marcadores do PDF**, quando existem;
+    2. **sumário impresso**: uma linha só com "Sumário", "Sumario", "Sumary", "Summary", "Índice",
+       "Contents" ou "Conteúdo", seguida de entradas numeradas ou com número de página, em uma ou
+       mais páginas. Entrada que é só número ("III ....... 19", como em *A Revolução dos Bichos*)
+       vale e é comparada por igualdade. Com duas entradas ou mais encontradas entre os títulos
+       (pelo tamanho ou negrito, depois do sumário, com tolerância a erros de OCR), o sumário
+       **confirma o estilo**: todos os títulos do nível com mais entradas encontradas viram
+       capítulo, mesmo os que não batem com uma entrada; acima desse nível, só os que batem (o
+       nome do livro não vira capítulo). A primeira versão aceitava só os títulos encontrados e,
+       com entradas romanas descartadas por terem menos de 3 letras, deixou *A Revolução dos
+       Bichos* com 3 dos 10 capítulos. Entradas sem título encontrado abrem capítulo na página
+       impressa, corrigida pela diferença entre a numeração do livro e a do arquivo;
+    3. **cabeçalhos corridos** "Capítulo N: Título", repetidos em duas páginas ou mais (três
+       capítulos ou mais): abrem o capítulo na página de abertura, que não tem cabeçalho, quando
+       ela não tem título reconhecível (no *Código Limpo*, "Funções" só existe no desenho);
+    4. sem nada disso, pelo tamanho: o primeiro nível que aparece três vezes ou mais. Títulos que
+       aparecem uma ou duas vezes no alto (nome do livro, autor) não ocupam o lugar dos capítulos.
+       Se nenhum tamanho se repete e há linhas isoladas em negrito (do tamanho do corpo) três vezes
+       ou mais, elas são os capítulos; senão, o nível 1 (ou também o 2, se o 1 aparecer uma ou duas
+       vezes). Número de capítulo grande no alto da página ("IV") não é descartado como número de
+       página;
+  - **alinhamento** por parágrafo (centralizado, à direita, justificado, à esquerda) comparando as
+    linhas com a coluna de texto da página;
+  - **cabeçalhos, rodapés repetidos e números de página** (faixa de 9% no alto e embaixo) saem;
+    texto girado é ignorado;
+  - **imagens** e desenhos vetoriais (grupos de 8 ou mais traços próximos,
+    com as legendas pequenas ao redor e no máximo 400 caracteres dentro) são recortados
+    da página renderizada a 216 ppi e inseridos pela posição vertical; o texto dentro de um desenho
+    sai do fluxo. Pedaços de imagem que se tocam (tiras, mosaicos) são unidos. Imagem da página
+    inteira sob o texto é fundo (descartada) se tiver menos de 12% de tinta fora das linhas; com
+    mais, é ilustração com texto por cima (livro infantil) e sai recortada acima ou abaixo do
+    texto, se a parte livre tiver 45% da altura. Na primeira página, vira a capa. Não se usa a extração de imagens do
+    pdfium-render (`get_processed_image*`): ela altera a página aberta, que depois sai em branco;
+  - **código-fonte** (fonte de largura fixa) mantém quebras de linha e recuo, em fonte mono;
+  - **digitalização com OCR** (`scan.rs`; texto invisível sobre foto da página inteira): o OCR acerta
+    a prosa, mas erra símbolos (`{` vira `(`), não marca estilo e não traz figuras. A foto completa:
+    capa e figuras recortadas pela densidade de tinta fora do texto; código detectado pelo passo
+    constante entre palavras e **recortado linha a linha**, sem redigitar, e quebrado entre palavras
+    na largura da tela (`processing/facsimile.rs`); negrito pela espessura do traço; tamanhos de
+    letra reduzidos a poucas faixas, porque os do OCR oscilam 15%;
+  - cabeçalhos que mudam a cada seção saem pela posição: isolados na mesma altura em 40% das páginas.
+  **A fonte do livro não é preservada**; vale a do menu. A primeira versão a reaproveitava e, numa
+  digitalização do Internet Archive, usou a `GlyphLessFont` do OCR, em que toda letra é um retângulo:
+  o livro saiu ilegível. Fontes embutidas não são confiáveis o bastante para ser o padrão.
+  Títulos têm
+  tamanho por nível (1,7 / 1,45 / 1,25 / 1,12 / 1,05 × o corpo), não hifenizam, mantêm a quebra de linha escolhida pelo autor e ficam
+  junto do parágrafo seguinte. O alinhamento (`align`: original, justify, left) muda só o corpo do
+  texto; centralizado e à direita da origem são mantidos. Migração de preferências v3: `justify:
+  false` vira `align: left`.
+  Limitações: tabelas com muito texto viram parágrafos (as pequenas, com grade, viram imagem), colunas
+  dependem da ordem de leitura do PDFium, fórmulas saem como texto corrido.
 
 ### Arquivos criados
 - `core/src/epub/{mod.rs,html.rs}`, `core/src/layout.rs`, `core/assets/fonts/*` (4 TTF + OFL.txt +

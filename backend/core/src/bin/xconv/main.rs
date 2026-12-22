@@ -20,7 +20,7 @@ use ereader_core::{ConvertOptions, Format, Limits};
 const HELP: &str = "uso: xconv <entradas...> [--to pdf|xtc|xtch|epub|txt|bmp] [--out PASTA] \
 [--name NOME] [--profile ID] [--orientation portrait|landscape|auto] [--no-crop] [--split 1|2|3] [--no-enhance] \
 [--sharpen F] [--contrast N] [--dither atkinson|floyd] [--no-dither] [--dither-strength F] [--depth mono|gray4|gray8] [--font-size PT] [--margin MM] \
-[--font serif|sans|mono] [--conflict rename|overwrite|skip] [--password SENHA] [--no-ocr] \
+[--font serif|sans|mono] [--align original|justify|left] [--page-image] [--conflict rename|overwrite|skip] [--password SENHA] [--no-ocr] \
 [--inspect] [--preview PAGINA --preview-out ARQ.png]";
 
 fn main() -> ExitCode {
@@ -111,6 +111,15 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
                     _ => FontFamily::Serif,
                 }
             }
+            "--align" => {
+                use ereader_core::options::TextAlign;
+                opts.text.align = match parse::<String>(args.next(), "--align")?.as_str() {
+                    "justify" => TextAlign::Justify,
+                    "left" => TextAlign::Left,
+                    _ => TextAlign::Original,
+                }
+            }
+            "--page-image" => opts.pdf_layout = ereader_core::options::PdfLayout::Page,
             "--conflict" => {
                 conflict = match parse::<String>(args.next(), "--conflict")?.as_str() {
                     "overwrite" => ConflictPolicy::Overwrite,
@@ -152,8 +161,10 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
     }
 
     if let Some(page) = preview {
+        let cancel = CancelToken::new();
         let mut src = pipeline::open_document(&inputs, password.as_deref(), &limits)
-            .and_then(|doc| pipeline::into_pages(doc.content, &profile, &opts, &CancelToken::new()))
+            .and_then(|doc| pipeline::prepare_content(doc.content, &opts, &cancel))
+            .and_then(|content| pipeline::into_pages(content, &profile, &opts, &cancel))
             .map_err(|e| e.to_string())?;
         let (_, img) = ScreenPlan::new(src.as_mut(), &profile, &opts)
             .and_then(|plan| plan.preview(src.as_mut(), page))
